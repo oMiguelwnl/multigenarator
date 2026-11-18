@@ -1,4 +1,3 @@
-<!-- GSD:project-start source:PROJECT.md -->
 ## Project
 
 **Multilang Anki Card Generator**
@@ -20,9 +19,7 @@ The product generates structured Anki-ready cards with word data, phonetics, def
 - **Audio Provider**: Audio should use Azure TTS if the required voices are available — this is the user's preferred TTS direction.
 - **Card Schema**: The generated deck must preserve the requested field set and formatting — Anki export usefulness depends on consistent structure.
 - **Engineering Quality**: The codebase must follow architecture and good practices, with tests and fallbacks — reliability is a stated requirement, not a nice-to-have.
-<!-- GSD:project-end -->
 
-<!-- GSD:stack-start source:research/STACK.md -->
 ## Technology Stack
 
 ## Bottom-line Recommendation
@@ -132,29 +129,6 @@ The product generates structured Anki-ready cards with word data, phonetics, def
 ## Installation baseline
 # project/runtime
 
-<!-- BEGIN GSDD -->
-## GSDD Governance (Generated)
-
-Managed by `gsdd`; edit the framework template, not this block.
-
-Lifecycle: `new-project -> plan -> execute -> verify -> audit-milestone`.
-
-Core skills: `gsdd-new-project`, `gsdd-plan`, `gsdd-execute`, `gsdd-verify`, `gsdd-progress`.
-Planning state: `.planning/`. Portable workflows: `.agents/skills/gsdd-*/SKILL.md`.
-
-Invoke: `/gsdd-plan` (Claude, OpenCode; Cursor/Copilot/Gemini when skill discovery is available) · `$gsdd-plan` (Codex CLI, plan-only until `$gsdd-execute`) · open SKILL.md directly elsewhere.
-
-Rules:
-1. Read before writing roadmap work: `.planning/SPEC.md`, `.planning/ROADMAP.md`, `.planning/config.json`, and the relevant phase plan when one exists.
-2. Stay in scope. Implement only what the approved plan or direct user request says. Record unrelated ideas as TODOs.
-3. Verify before claiming done: artifact exists, content is substantive, and it is wired into the system.
-4. Research unfamiliar domains from real docs and code; never hallucinate paths or APIs.
-5. Do not pollute core workflows with vendor-specific syntax; workflow entry lives in `.agents/skills/`, helpers in `.planning/bin/`, and native adapters in their tool-specific directories.
-6. Git guidance in `.planning/config.json` -> `gitProtocol` is advisory; follow the repo's own conventions first.
-
-If `.planning/` is missing, run `npx -y gsdd-cli init` then `gsdd-new-project`; bare `gsdd init` is equivalent only when globally installed.
-<!-- END GSDD -->
-
 # ai/orchestration
 # language + export
 # testing
@@ -199,45 +173,18 @@ If `.planning/` is missing, run `npx -y gsdd-cli init` then `gsdd-new-project`; 
 - pytest docs — https://docs.pytest.org/en/stable/ — HIGH
 - HTTPX docs — https://www.python-httpx.org/ — HIGH
 - LiteLLM docs — https://docs.litellm.ai/ — MEDIUM-HIGH
-<!-- GSD:stack-end -->
 
-<!-- GSD:conventions-start source:CONVENTIONS.md -->
 ## Conventions
 
 Conventions not yet established. Will populate as patterns emerge during development.
-<!-- GSD:conventions-end -->
 
-<!-- GSD:architecture-start source:ARCHITECTURE.md -->
 ## Architecture
 
 Architecture not yet mapped. Follow existing patterns found in the codebase.
-<!-- GSD:architecture-end -->
 
-<!-- GSD:skills-start source:skills/ -->
 ## Project Skills
 
 No project skills found. Add skills to any of: `.claude/skills/`, `.agents/skills/`, `.cursor/skills/`, `.github/skills/`, or `.codex/skills/` with a `SKILL.md` index file.
-<!-- GSD:skills-end -->
-
-<!-- GSD:workflow-start source:GSD defaults -->
-## GSD Workflow Enforcement
-
-Before using Edit, Write, or other file-changing tools, start work through a GSD command so planning artifacts and execution context stay in sync.
-
-Use these entry points:
-- `/gsd-quick` for small fixes, doc updates, and ad-hoc tasks
-- `/gsd-debug` for investigation and bug fixing
-- `/gsd-execute-phase` for planned phase work
-
-Do not make direct repo edits outside a GSD workflow unless the user explicitly asks to bypass it.
-<!-- GSD:workflow-end -->
-
-<!-- GSD:profile-start -->
-## Developer Profile
-
-> Profile not yet configured. Run `/gsd-profile-user` to generate your developer profile.
-> This section is managed by `generate-claude-profile` -- do not edit manually.
-<!-- GSD:profile-end -->
 
 ## Gitflow and worktrees
 

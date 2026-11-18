@@ -4,7 +4,6 @@
 
 ## Mapper Inputs and Safety Notes
 
-- Requested delegate template `.planning/templates/delegates/mapper-tech.md` is not present in this repository; this map follows the live repository plus `.agents/skills/gsdd-map-codebase/SKILL.md` safety and artifact requirements.
 - `.env` is present at repository root and is ignored by `.gitignore`; do not read, print, commit, or summarize its contents.
 - `.gitignore` also excludes `.env.*`, `webdav-secrets*.json`, `.multilang/`, `*.apkg`, `*.mp3`, `*.wav`, `*.db`, `*.sqlite`, Kindle highlight imports, and `.planning/.local/`; treat these as local/private/generated unless a plan explicitly says otherwise.
 - Local binary/media/database artifacts exist (`multilang.db`, `Disticha Catonis.pdf`, generated Latin `.wav` files under `data/latin_mvp/audio/`); inspect metadata/path existence only unless the task is explicitly about media validation.

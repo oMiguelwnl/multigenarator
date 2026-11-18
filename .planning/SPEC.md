@@ -19,7 +19,7 @@ Generate reliable, high-quality Anki cards for real vocabulary the learner needs
 - **Last completed milestone:** v2.1 Latin Google TTS Finalization
 - **Execution blocker:** Quick task 027 (Mandarin integration) currently changes shared language, persistence, audio, and export surfaces. Korean execution must begin only after that work is completed, separated, or otherwise reconciled.
 - **Research gate:** A Korean frequency source and redistribution policy must be approved before a frozen 3000-lemma asset is committed.
-- **Next:** `/gsdd-plan 30` after the shared Mandarin worktree is reconciled.
+- **Next:** Draft the Phase 30 plan after the shared Mandarin worktree is reconciled.
 
 ## Validated Capabilities
 
