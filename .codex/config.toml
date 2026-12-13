@@ -1,0 +1,4 @@
+# Project-local Playwright MCP server (requires Node.js 20+).
+[mcp_servers.playwright]
+command = "npx"
+args = ["-y", "@playwright/mcp@0.0.87"]
