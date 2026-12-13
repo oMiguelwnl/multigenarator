@@ -59,8 +59,9 @@ def test_mandarin_audio_blocks_unreviewed_context_before_provider_lookup(tmp_pat
 
 
 def test_mandarin_audio_binds_saved_readings_to_word_and_sentence(tmp_path):
-    from multilang.services.mandarin_pronunciation_store import load_pronunciation_store
     from test_mandarin_pronunciation_store import bundle, save
+
+    from multilang.services.mandarin_pronunciation_store import load_pronunciation_store
 
     path, digest = save(tmp_path, bundle())
     service = AudioSynthesisService(adapter=FakeAudioAdapter(tmp_path),

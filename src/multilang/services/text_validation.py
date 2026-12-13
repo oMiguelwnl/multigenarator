@@ -11,7 +11,6 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from multilang.domain.definitions import DefinitionConsistencyRequest, DefinitionConsistencyVerdict
-from multilang.domain.sentence_curriculum import SentenceCurriculum
 from multilang.domain.korean import (
     KOREAN_LANGUAGE_CODE,
     KoreanAnalyzerFingerprint,
@@ -21,6 +20,7 @@ from multilang.domain.korean import (
     KoreanTextError,
     canonicalize_korean,
 )
+from multilang.domain.sentence_curriculum import SentenceCurriculum
 from multilang.domain.text_quality import (
     ConfidenceLabel,
     ValidationFlag,

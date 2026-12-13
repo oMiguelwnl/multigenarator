@@ -12,7 +12,6 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from multilang.domain.definitions import DefinitionConsistencyRequest, DefinitionConsistencyVerdict
 from multilang.domain.jobs import SupportedLanguage
-from multilang.domain.sentence_curriculum import SentenceCurriculum
 from multilang.domain.korean import KoreanLexicalIdentity, KoreanTextError, canonicalize_korean
 from multilang.domain.korean_provider import (
     KoreanProviderPolicy,
@@ -25,6 +24,7 @@ from multilang.domain.private_processing import (
     PrivateProcessingRefusalReason,
     private_text_sha256,
 )
+from multilang.domain.sentence_curriculum import SentenceCurriculum
 from multilang.domain.text_quality import TextProvenance
 from multilang.domain.translation_quality import (
     TranslationFidelityRequest,
