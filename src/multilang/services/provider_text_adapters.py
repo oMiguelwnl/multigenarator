@@ -20,6 +20,7 @@ from multilang.domain.translation_quality import (
     TranslationFidelityRequest,
     TranslationFidelityVerdict,
 )
+from multilang.security.external_access import require_provider_access
 from multilang.security.redaction import redact_exception, redact_sensitive_text
 from multilang.services.content.definition_policy import (
     definition_prompt_rules,
@@ -420,6 +421,7 @@ class DeepLTranslationAdapter:
     ) -> None:
         if not settings.deepl_api_key:
             raise ValueError("DeepL translation requires a DeepL API key")
+        self._real_translator = translator_factory is None
         self._translator = (translator_factory or _deepl_translator)(settings.deepl_api_key)
 
     @property
@@ -427,6 +429,8 @@ class DeepLTranslationAdapter:
         return "deepl"
 
     def translate_sentence(self, request: SentenceTranslationRequest) -> SentenceTranslationResult:
+        if self._real_translator:
+            require_provider_access()
         target_lang = _DEEPL_TARGET_LANGUAGES.get(request.translation_target_language)
         if target_lang is None:
             raise ValueError(f"unsupported DeepL target language: {request.translation_target_language}")
@@ -456,6 +460,7 @@ class GoogleTranslateAdapter:
     """Translate generated sentences through Google Translate via deep-translator."""
 
     def __init__(self, *, translator_factory: GoogleTranslatorFactory | None = None) -> None:
+        self._real_translator = translator_factory is None
         self._translator_factory = translator_factory or _google_translator
 
     @property
@@ -463,6 +468,8 @@ class GoogleTranslateAdapter:
         return "google_translate"
 
     def translate_sentence(self, request: SentenceTranslationRequest) -> SentenceTranslationResult:
+        if self._real_translator:
+            require_provider_access()
         translator = self._translator_factory(source="auto", target=request.translation_target_language)
         translation = str(translator.translate(request.sentence)).strip()
         if not translation:
@@ -821,6 +828,7 @@ def configured_completion(settings: Settings) -> CompletionFunc:
 
 
 def _deepl_translator(api_key: str) -> Any:
+    require_provider_access()
     from deepl import Translator
 
     ca_bundle = os.environ.get("REQUESTS_CA_BUNDLE")
@@ -828,6 +836,7 @@ def _deepl_translator(api_key: str) -> Any:
 
 
 def _google_translator(**kwargs: Any) -> Any:
+    require_provider_access()
     from deep_translator import GoogleTranslator
 
     return GoogleTranslator(**kwargs)

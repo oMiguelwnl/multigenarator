@@ -17,6 +17,7 @@ from xml.etree import ElementTree
 from xml.sax.saxutils import escape
 
 from multilang.domain.audio import AudioFormat, AudioProvider
+from multilang.security.external_access import require_provider_access
 from multilang.services.audio_synthesis import AudioSynthesisResponse
 from multilang.settings import Settings
 
@@ -59,6 +60,7 @@ class AzureSpeechAdapter:
     ) -> None:
         self.settings = settings or Settings()
         self._speechsdk_module = speechsdk_module
+        self._real_inventory = urlopen_func is urlopen
         self._urlopen = urlopen_func
         self._cached_voice_ids: set[str] | None = None
 
@@ -80,6 +82,8 @@ class AzureSpeechAdapter:
     def fetch_voice_inventory(self, endpoint_url: str | None = None) -> list[dict[str, Any]]:
         """Fetch Azure voice inventory metadata without synthesizing audio."""
 
+        if self._real_inventory:
+            require_provider_access()
         self._require_credentials()
         request = Request(
             endpoint_url or self._voice_inventory_url,
@@ -102,6 +106,8 @@ class AzureSpeechAdapter:
         if (len(locale) > 35 or not re.fullmatch(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})+", locale)
                 or not math.isfinite(timeout_seconds) or timeout_seconds <= 0):
             raise ValueError("Voice inventory requires a locale and a finite positive timeout")
+        if self._speechsdk_module is None:
+            require_provider_access()
         self._require_credentials()
         speechsdk = self._speechsdk
         completed = Event()
@@ -141,6 +147,8 @@ class AzureSpeechAdapter:
         audio_format: str,
         timeout_seconds: float | None = None,
     ) -> AudioSynthesisResponse:
+        if self._speechsdk_module is None:
+            require_provider_access()
         if timeout_seconds is not None and (
             not math.isfinite(timeout_seconds) or timeout_seconds <= 0
         ):

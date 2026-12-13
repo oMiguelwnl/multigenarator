@@ -410,6 +410,8 @@ def test_codex_offline_guard_prevents_process_start(monkeypatch, tmp_path):
 
 
 def test_luna_api_parameters_and_output_cap(monkeypatch, tmp_path):
+    monkeypatch.delenv("MULTILANG_FORBID_NETWORK", raising=False)
+    monkeypatch.delenv("MULTILANG_FORBID_PROVIDERS", raising=False)
     from multilang.services import provider_text_adapters as adapters
     from multilang.settings import Settings
 

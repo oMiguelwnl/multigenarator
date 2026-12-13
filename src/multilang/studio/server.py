@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy import create_engine, text
 
+from multilang.security.external_access import require_network_access
 from multilang.studio.codex import CodexBridge, network_allowed
 from multilang.studio.connections import (
     API_KEY_FIELDS,
@@ -220,6 +221,10 @@ def create_studio_app(*, root: Path, token: str, port: int = 8765) -> FastAPI:
 
     @app.post("/studio-api/check/database")
     def check_database():
+        try:
+            require_network_access()
+        except RuntimeError:
+            raise HTTPException(503, "Verificação de rede desativada.") from None
         url = store.load().database_url.get_secret_value()
         if not url:
             raise HTTPException(409, "Salve a conexão PostgreSQL antes de verificar.")

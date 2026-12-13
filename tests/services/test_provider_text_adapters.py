@@ -740,6 +740,8 @@ def test_deepl_uses_requests_ca_bundle_when_configured(monkeypatch) -> None:
     from multilang.services.provider_text_adapters import _deepl_translator
 
     calls = []
+    monkeypatch.delenv("MULTILANG_FORBID_NETWORK", raising=False)
+    monkeypatch.delenv("MULTILANG_FORBID_PROVIDERS", raising=False)
     monkeypatch.setenv("REQUESTS_CA_BUNDLE", "trusted-roots.pem")
     monkeypatch.setattr(deepl, "Translator", lambda *args, **kwargs: calls.append(kwargs))
 

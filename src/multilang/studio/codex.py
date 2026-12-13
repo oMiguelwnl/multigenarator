@@ -10,6 +10,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from multilang.security.external_access import require_provider_access
+
 
 def command() -> list[str]:
     executable = shutil.which("codex.exe") if os.name == "nt" else shutil.which("codex")
@@ -32,11 +34,7 @@ def command() -> list[str]:
 
 
 def network_allowed() -> None:
-    if any(
-        os.environ.get(name) == "1"
-        for name in ("MULTILANG_FORBID_NETWORK", "MULTILANG_FORBID_PROVIDERS")
-    ):
-        raise RuntimeError("Provider access is disabled")
+    require_provider_access()
 
 
 class CodexBridge:
