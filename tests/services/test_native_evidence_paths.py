@@ -71,11 +71,21 @@ def test_evidence_configuration_rejects_planning_escape_and_symlinks(
             native_korean_evidence_relpath()
 
 
-def test_approved_korean_fallback_works_without_reading_planning(monkeypatch):
+def test_approved_korean_fallback_rejects_new_receipt_without_reading_planning(monkeypatch):
+    import json
+
+    from multilang.services.korean_foundation_snapshot import (
+        ACTIVE_KOREAN_FOUNDATIONS_POINTER_PATH,
+        KoreanFoundationSnapshotError,
+        KoreanFoundationSnapshotReasonCode,
+    )
     from multilang.services.korean_foundation_snapshot_fallback import (
         APPROVED_KOREAN_FOUNDATION_PHASE31_FALLBACK,
         verify_active_korean_foundation_snapshot_provenance_with_approved_fallback,
     )
+
+    active = json.loads(ACTIVE_KOREAN_FOUNDATIONS_POINTER_PATH.read_text(encoding="utf-8"))
+    assert active["receipt_sha256"] != APPROVED_KOREAN_FOUNDATION_PHASE31_FALLBACK.receipt_sha256
 
     original_open = Path.open
 
@@ -84,13 +94,11 @@ def test_approved_korean_fallback_works_without_reading_planning(monkeypatch):
         return original_open(path, *args, **kwargs)
 
     monkeypatch.setattr(Path, "open", native_only_open)
-    result = verify_active_korean_foundation_snapshot_provenance_with_approved_fallback(
-        expected_receipt_sha256=APPROVED_KOREAN_FOUNDATION_PHASE31_FALLBACK.receipt_sha256
-    )
-    assert (
-        result.receipt_sha256
-        == APPROVED_KOREAN_FOUNDATION_PHASE31_FALLBACK.receipt_sha256
-    )
+    with pytest.raises(KoreanFoundationSnapshotError) as caught:
+        verify_active_korean_foundation_snapshot_provenance_with_approved_fallback(
+            expected_receipt_sha256=APPROVED_KOREAN_FOUNDATION_PHASE31_FALLBACK.receipt_sha256
+        )
+    assert caught.value.reason_code is KoreanFoundationSnapshotReasonCode.RECEIPT_HASH_MISMATCH
 
 
 def test_native_evidence_inventory_supports_clean_checkout_without_empty_directories():

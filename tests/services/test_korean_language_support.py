@@ -40,7 +40,44 @@ ALLOWED_KOREAN_PROVIDER_LOCALE_LITERALS: frozenset[tuple[str, str]] = frozenset(
         ("src/multilang/services/ai_acoustic_review.py", 'locale: Literal["ko-KR"]'),
         (
             "src/multilang/services/generate_audio_items.py",
-            'if prepared_asset.provenance.locale == "ko-KR" or reusable.provenance.locale == "ko-KR":',
+            'if requested.locale == "ko-KR" or stored.locale == "ko-KR":',
+        ),
+        (
+            "src/multilang/services/generate_audio_items.py",
+            'if stored.locale == "ko-KR" and stored.audio_review_status is not None else b"",',
+        ),
+        (
+            "src/multilang/runtime.py",
+            'b"artifact:" if provenance.locale == "ko-KR" and provenance.audio_review_status is not None else b""',
+        ),
+        (
+            "src/multilang/services/assemble_export_cards.py",
+            'if (provenance.provider is not AudioProvider.AZURE or provenance.locale != "ko-KR"',
+        ),
+        (
+            "src/multilang/services/korean_audio_runtime.py",
+            'canonical_json_sha256({"catalog_locale": "ko-KR", "voices": catalog["voices"]})',
+        ),
+        (
+            "src/multilang/services/korean_grammar_audio.py",
+            '"cognitiveservices/v1?language=ko-KR&format=detailed&profanity=raw",',
+        ),
+        ("src/multilang/services/korean_grammar_audio.py", '"locale": "ko-KR",'),
+        (
+            "src/multilang/services/korean_grammar_course.py",
+            '"provider": "azure", "locale": "ko-KR", "authorized": False,',
+        ),
+        (
+            "src/multilang/services/korean_personal_audio.py",
+            'content_hash = canonical_json_sha256({"catalog_locale": "ko-KR", "voices": catalog.get("voices")})',
+        ),
+        (
+            "src/multilang/services/korean_personal_audio.py",
+            'locale="ko-KR", region=authority.region, provider="azure-speech",',
+        ),
+        (
+            "src/multilang/services/korean_personal_audio.py",
+            'or catalog.get("catalog_locale") != "ko-KR"',
         ),
         ("src/multilang/services/korean_audio.py", 'locale: Literal["ko-KR"]'),
         ("src/multilang/services/korean_audio.py", 'if not value.startswith("ko-KR-"):'),

@@ -1,4 +1,5 @@
 import hashlib
+import importlib.util
 import json
 import sys
 from types import SimpleNamespace
@@ -46,6 +47,8 @@ def test_transformer_dependency_rejects_unmanifested_local_configuration(tmp_pat
 
 
 def test_transformer_cache_uses_only_verified_local_path_without_remote_code(tmp_path, monkeypatch):
+    if importlib.util.find_spec("stanza") is None or importlib.util.find_spec("transformers") is None:
+        pytest.skip("requires optional nlp extra: stanza and transformers")
     from multilang.services.transformer_artifacts import local_foundation_cache
 
     manifest, local = dependency_fixture(tmp_path)
