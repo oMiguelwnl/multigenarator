@@ -34,6 +34,55 @@ def test_native_migration_requires_explicit_backup_and_authorization(tmp_path):
         engine.dispose()
 
 
+@pytest.mark.parametrize("revision", ["20260914_22", "20261111_23"])
+def test_current_native_schema_recognizes_authorized_merge_head(tmp_path, revision):
+    from multilang.services.native_migration import SchemaAuthorization
+
+    engine = database(tmp_path / "source.db")
+    try:
+        backup = BackupService(engine).snapshot(tmp_path / "backup")
+        config = native_alembic_config(engine)
+        config.attributes["native_authorization"] = SchemaAuthorization(
+            backup.source_locator_sha256, backup.snapshot_sha256, "isolated_rehearsal"
+        )
+        command.upgrade(config, revision)
+        with engine.connect() as connection:
+            assert list(connection.scalars(text("SELECT version_num FROM alembic_version"))) == [
+                revision
+            ]
+            assert MigrationService._current_native_schema(connection)
+        with engine.begin() as connection:
+            connection.execute(text("INSERT INTO alembic_version (version_num) VALUES ('unknown_revision')"))
+            assert not MigrationService._current_native_schema(connection)
+            connection.execute(text("DELETE FROM alembic_version WHERE version_num = 'unknown_revision'"))
+        with engine.begin() as connection:
+            connection.execute(text("UPDATE alembic_version SET version_num = '20261111_21a'"))
+            assert not MigrationService._current_native_schema(connection)
+            connection.execute(text("UPDATE alembic_version SET version_num = 'unknown_revision'"))
+            assert not MigrationService._current_native_schema(connection)
+    finally:
+        engine.dispose()
+
+
+def test_authorized_native_preview_does_not_silently_target_runtime_merge(tmp_path):
+    engine = database(tmp_path / "source.db")
+    try:
+        backup = BackupService(engine).snapshot(tmp_path / "backup")
+        rehearsal = MigrationService(engine).rehearse(backup, tmp_path / "clone.db")
+        preview = MigrationService(engine).preview(backup, rehearsal=rehearsal)
+        assert rehearsal["target_revision"] == preview.target_revision == "20260914_22"
+        clone = create_engine(f"sqlite:///{tmp_path / 'clone.db'}")
+        try:
+            with clone.connect() as connection:
+                assert list(connection.scalars(text("SELECT version_num FROM alembic_version"))) == [
+                    "20260913_21"
+                ]
+        finally:
+            clone.dispose()
+    finally:
+        engine.dispose()
+
+
 @pytest.mark.parametrize("revision", ["20260913_21", "20261111_21a"])
 def test_snapshot_restore_rehearsal_roundtrip_preserves_legacy_rows(tmp_path, revision):
     engine = database(tmp_path / "source.db")

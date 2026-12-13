@@ -44,6 +44,9 @@ __all__ = [
 ]
 
 LEGACY_REVISION = "20260913_21"
+# The native operator flow is additive over the legacy lease branch at 21.
+# Revision 23 joins a later runtime-only 21a and changes the legacy fingerprint;
+# it is deliberately not an implicit destination of preview/rehearse/apply.
 NATIVE_REVISION = "20260914_22"
 # A downgrade to revision 21 alone only unmerges 22, leaving native head 20.
 # Restrict the downgrade to the native branch, preserving the sibling lease head.
@@ -932,6 +935,8 @@ class MigrationService:
 
     @staticmethod
     def _current_native_schema(connection: Connection) -> bool:
+        from alembic.script import ScriptDirectory
+        from alembic.util import CommandError
         from sqlalchemy import text
 
         from multilang.db.base import Base
@@ -943,13 +948,31 @@ class MigrationService:
         }
         inspector = inspect(connection)
         actual = set(inspector.get_table_names())
+        scripts = ScriptDirectory.from_config(native_alembic_config(connection.engine))
+        revisions = list(connection.scalars(text("SELECT version_num FROM alembic_version")))
+        if not revisions:
+            return False
+        native_revision_present = False
+        for revision in revisions:
+            try:
+                scripts.get_revision(revision)
+            except CommandError:
+                return False
+            try:
+                descendant = any(
+                    ancestor.revision == NATIVE_REVISION
+                    for ancestor in scripts.walk_revisions(base=NATIVE_REVISION, head=revision)
+                )
+            except CommandError:
+                descendant = False
+            native_revision_present |= descendant
         return (
             set(expected) <= actual
             and all(
                 columns <= {column["name"] for column in inspector.get_columns(name)}
                 for name, columns in expected.items()
             )
-            and NATIVE_REVISION in connection.scalars(text("SELECT version_num FROM alembic_version"))
+            and native_revision_present
         )
 
     def rollback_preview(self, backup: BackupManifest, migration_id: str) -> RollbackPreview:
