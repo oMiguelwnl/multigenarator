@@ -110,7 +110,10 @@ class TaskQueue:
                 NativeTask.lease_expires_at <= now,
                 NativeTask.attempts >= NativeTask.max_attempts,
             )
-            .values(status="failed", error_code="LeaseExhausted", updated_at=now)
+            .values(
+                status="failed", error_code="LeaseExhausted", worker_id=None,
+                lease_token=None, lease_expires_at=None, updated_at=now,
+            )
         )
         self.session.commit()
         eligible = and_(

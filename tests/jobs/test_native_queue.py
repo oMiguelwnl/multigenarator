@@ -74,6 +74,27 @@ def test_expired_lease_reclaims_and_fences_old_worker(database):
         assert queue.get(task.id, owner_id="bob") is None
 
 
+def test_exhausted_expired_lease_clears_worker_ownership(database):
+    _, queue_type = queue_types()
+    with Session(database) as session:
+        queue = queue_type(session)
+        task = queue.enqueue(
+            "ranking", {"dataset_id": "one"}, owner_id="alice",
+            idempotency_key="expired", max_attempts=1, now=100,
+        )
+        lease = queue.claim("stopped-worker", now=100, lease_seconds=10)
+        assert lease is not None
+        assert queue.claim("replacement-worker", now=111) is None
+        stored = queue.get(task.id, owner_id="alice")
+        assert stored.status == "failed"
+        assert stored.error_code == "LeaseExhausted"
+        assert stored.worker_id is None
+        assert stored.lease_token is None
+        assert stored.lease_expires_at is None
+        with pytest.raises(ValueError, match="lease"):
+            queue.complete(lease, {"status": "late"}, now=112)
+
+
 def test_failures_have_bounded_retry_and_safe_diagnostics(database):
     _, queue_type = queue_types()
     with Session(database) as session:
