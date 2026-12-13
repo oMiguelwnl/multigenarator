@@ -87,7 +87,11 @@ class TaskQueue:
                 existing = self.session.scalar(lookup)
                 if existing is None:
                     raise
-        if existing.kind != kind or existing.payload_sha256 != digest:
+        if (
+            existing.kind != kind
+            or existing.payload_sha256 != digest
+            or existing.max_attempts != max_attempts
+        ):
             raise ValueError("idempotency key conflicts with an existing task")
         return existing
 

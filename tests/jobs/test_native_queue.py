@@ -54,6 +54,25 @@ def test_claim_is_exclusive_and_idempotency_is_owner_scoped(database):
     assert claimed[0].attempts == 1
 
 
+def test_idempotency_key_rejects_a_different_retry_policy(database):
+    _, queue_type = queue_types()
+    with Session(database) as session:
+        queue = queue_type(session)
+        task = queue.enqueue(
+            "ranking", {"dataset_id": "one"}, owner_id="alice",
+            idempotency_key="policy", max_attempts=1, now=100,
+        )
+        assert queue.enqueue(
+            "ranking", {"dataset_id": "one"}, owner_id="alice",
+            idempotency_key="policy", max_attempts=1,
+        ).id == task.id
+        with pytest.raises(ValueError, match="idempotency"):
+            queue.enqueue(
+                "ranking", {"dataset_id": "one"}, owner_id="alice",
+                idempotency_key="policy", max_attempts=2,
+            )
+
+
 def test_expired_lease_reclaims_and_fences_old_worker(database):
     _, queue_type = queue_types()
     with Session(database) as session:
