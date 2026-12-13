@@ -6058,6 +6058,20 @@
           "is_flag": false
         },
         {
+          "name": "support_language",
+          "opts": [
+            "--support-language"
+          ],
+          "secondary_opts": [],
+          "required": false,
+          "default": "None",
+          "help": "Language for definitions, sentence translations, and card labels.",
+          "type": "Choice(['en', 'pt', 'es'])",
+          "nargs": 1,
+          "multiple": false,
+          "is_flag": false
+        },
+        {
           "name": "level",
           "opts": [
             "--level"

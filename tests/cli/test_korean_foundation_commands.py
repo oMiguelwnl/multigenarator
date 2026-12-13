@@ -182,6 +182,7 @@ def test_exact_group_commands_options_and_create_app_injection_are_locked() -> N
         "review_report_builder",
         "webdav_service_factory",
         "latin_mvp_service",
+        "korean_learning_service",
     )
 
     group = _foundation_group()
