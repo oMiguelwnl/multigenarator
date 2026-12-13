@@ -86,6 +86,7 @@ jobs:
       PGPASSWORD: disposable-ci-password
       MULTILANG_TEST_POSTGRES_SOURCE_URL: postgresql+psycopg://postgres:disposable-ci-password@postgres/multilang_source
       MULTILANG_TEST_POSTGRES_CLONE_URL: postgresql+psycopg://postgres:disposable-ci-password@postgres/multilang_clone
+      MULTILANG_TEST_POSTGRES_DISPOSABLE: "1"
       MULTILANG_FORBID_PROVIDERS: "1"
       MULTILANG_TEXT_GENERATION_PROVIDER: local
       MULTILANG_TRANSLATION_PROVIDER: local
@@ -101,6 +102,8 @@ jobs:
         run: |
           createdb multilang_source
           createdb multilang_clone
+          createdb multilang_source_runtime
+          createdb multilang_clone_runtime
       - name: Verify PostgreSQL backup and migration rehearsal
         run: >-
           uv run --no-sync pytest tests/jobs/test_native_postgresql.py -q
