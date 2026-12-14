@@ -64,6 +64,18 @@ test('builds safe example fields from the selected exported field schema', () =>
   });
 });
 
+test('keeps highlight styling and escapes arbitrary markup inside the target', () => {
+  assert.ok(preview);
+  const template = { ...fixtureTemplate, front: '{{Example Sentence}}', back: '{{FrontSide}} {{Definition}}' };
+  const back = preview.renderAnkiPreviewDocument(template, {
+    'Example Sentence': '<u class="hl-target">Haus<img src=x></u>',
+    Definition: '<b class="hl-pos">Subst.</b> Ein Gebäude.',
+  }, 'back');
+  assert.ok(back.includes('<u class="hl-target">Haus&lt;img src=x&gt;</u>'));
+  assert.ok(back.includes('<b class="hl-pos">Subst.</b> Ein Gebäude.'));
+  assert.ok(!back.includes('<img src=x>'));
+});
+
 test('renders front and back with Anki fields, sections, audio placeholders, and safe values', () => {
   assert.ok(preview, 'the Anki preview renderer has not been implemented');
   const fields = {

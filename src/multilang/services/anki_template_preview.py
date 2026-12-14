@@ -7,8 +7,9 @@ import json
 from typing import Any
 
 from multilang.domain.jobs import SupportedLanguage
-from multilang.services.exporting.definition_labels import highlight_definition
+from multilang.services.exporting.definition_labels import highlight_definition, mark_german_labels
 from multilang.services.exporting.package import build_multilang_model
+from multilang.services.exporting.presentation import mark_german_target
 from multilang.services.japanese_kana_deck import build_kana_model
 from multilang.services.korean_foundation_export import (
     build_korean_hangul_model,
@@ -59,6 +60,9 @@ def _highlight_examples() -> dict[str, dict[str, str]]:
         else:
             examples[code] = {"Word": word, "Example Sentence": sentence, "Definition": definition, "IPA": ""}
     examples["de"]["IPA"] = "[haʊ̯s]"
+    german = examples["de"]
+    german["Example Sentence"] = mark_german_target(german["Example Sentence"], german["Word"])
+    german["Definition"] = mark_german_labels(german["Definition"])
     return examples
 
 

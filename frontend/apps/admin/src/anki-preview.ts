@@ -229,6 +229,13 @@ function renderNodes(nodes: TemplateNode[], fields: Record<string, string>): str
     if (node.name === 'FrontSide') return value;
     if (['Image', 'Picture'].includes(node.name) && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(value)) return `<img src="${value}" alt="Imagem do cartão" style="max-width:100%;max-height:320px;object-fit:contain">`;
     if (/^\[sound:[A-Za-z0-9._-]+\]$/.test(value)) return AUDIO_BUTTON;
+    // Allow only the two fixed decorations emitted by the Highlights exporter.
+    if (node.name === 'Example Sentence') {
+      return escapeHtml(value).replace(/&lt;u class=&quot;hl-target&quot;&gt;([^<>]*?)&lt;\/u&gt;/g, '<u class="hl-target">$1</u>');
+    }
+    if (node.name === 'Definition') {
+      return escapeHtml(value).replace(/&lt;b class=&quot;hl-pos&quot;&gt;([^<>]*?)&lt;\/b&gt;/g, '<b class="hl-pos">$1</b>');
+    }
     return escapeHtml(value);
   }).join('');
 }

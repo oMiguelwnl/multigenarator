@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from multilang.domain.exporting import (
     FREQUENCY_EXPORT_CARD_FIELD_NAMES,
+    GERMAN_HIGHLIGHT_EXPORT_CARD_FIELD_NAMES,
     JAPANESE_EXPORT_CARD_FIELD_NAMES,
     MANDARIN_EXPORT_CARD_FIELD_NAMES,
 )
@@ -65,6 +66,27 @@ def test_edit_review_and_export_preserve_original_and_identity(review):
             assert guid == "stableguid"
             assert fields.split("\x1f") == ["one", "a &amp; b", "An example.", "[sound:sample.mp3]", ""]
     assert original.read_bytes() == initial
+
+
+@pytest.mark.parametrize("review", [(GERMAN_HIGHLIGHT_EXPORT_CARD_FIELD_NAMES, {
+    "Word": "Haus", "Example Sentence": 'Ein <u class="hl-target">Haus</u>.',
+    "Definition": '<b class="hl-pos">Subst.</b> Gebäude.', "word_audio": "[sound:sample.mp3]",
+})], indirect=True)
+def test_german_highlight_edits_keep_decorations_and_word_recording(review):
+    client, _ = review
+    note = client.get(f"{BASE}/result").json()["notes"][0]
+    edited = client.patch(f"{BASE}/result/{note['id']}", json={"revision": note["revision"], "fields": {
+        "Example Sentence": "Mein Haus ist groß.", "Definition": "Subst. Ein Gebäude.",
+    }})
+    assert edited.status_code == 200
+    with ZipFile(io.BytesIO(client.get(f"{BASE}/export").content)) as archive, sqlite3.connect(":memory:") as db:
+        db.deserialize(archive.read("collection.anki2"))
+        fields = db.execute("select flds from notes").fetchone()[0].split("\x1f")
+        values = dict(zip(GERMAN_HIGHLIGHT_EXPORT_CARD_FIELD_NAMES, fields, strict=True))
+        assert values["Example Sentence"] == 'Mein <u class="hl-target">Haus</u> ist groß.'
+        assert values["Definition"] == '<b class="hl-pos">Subst.</b> Ein Gebäude.'
+        assert values["sentence_audio"] == ""
+        assert values["word_audio"] == "[sound:sample.mp3]"
 
 
 def test_edit_sentence_drops_stale_audio_and_rejects_structural_fields(review):

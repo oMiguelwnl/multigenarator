@@ -1,10 +1,19 @@
 """Shared static presentation for package, tabular and semantic exports."""
 
+import re
 from html import unescape
 
 from multilang.domain.exporting import ExportCardRow
-from multilang.services.exporting.definition_labels import highlight_definition
+from multilang.services.exporting.definition_labels import highlight_definition, mark_german_labels
 from multilang.services.mandarin_orthography import render_mandarin_sentence
+
+
+def mark_german_target(sentence: str, word: str) -> str:
+    """Mark a whole target in escaped text without rewriting cloze markup or sound tags."""
+    if not word.strip() or "<" in sentence or "[sound:" in sentence:
+        return sentence
+    pattern = rf"(?<![\w-]){re.escape(word)}(?![\w-])"
+    return re.sub(pattern, r'<u class="hl-target">\g<0></u>', sentence, flags=re.IGNORECASE)
 
 
 def rendered_field_mapping(
@@ -16,7 +25,12 @@ def rendered_field_mapping(
     """Keep snapshots immutable and format Mandarin from their saved pinyin."""
     mapping = row.ordered_field_mapping(field_names=field_names)
     if row.identity.source_type == "kindle-highlights" and "Definition" in mapping:
-        mapping["Definition"] = highlight_definition(row.definitions, row.identity.language)
+        definition = highlight_definition(row.definitions, row.identity.language)
+        if row.identity.language.value == "de":
+            definition = mark_german_labels(definition)
+            if "Example Sentence" in mapping:
+                mapping["Example Sentence"] = mark_german_target(row.example_sentence, row.word)
+        mapping["Definition"] = definition
     if row.identity.language.value == "zh" and "Sentence Pinyin" in mapping:
         mapping["Example Sentence"] = render_mandarin_sentence(
             sentence=unescape(row.example_sentence),

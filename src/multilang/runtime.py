@@ -1233,10 +1233,10 @@ def _note_type_name_for_rows(rows: list[object]) -> str:
     # even in dynamic flows (non frozen). This keeps Latin card style.
     # If using legacy latin-mvp source, it already maps to it.
     deck_language = getattr(rows[0].identity, 'language', None) if rows else None
-    if deck_language == SupportedLanguage.KO:
+    if deck_language == SupportedLanguage.KO or (deck_language == SupportedLanguage.DE and source_type == "kindle-highlights"):
         from multilang.services.export_anki_package import build_multilang_model
 
-        return build_multilang_model(source_type=source_type, language=SupportedLanguage.KO).name
+        return build_multilang_model(source_type=source_type, language=deck_language).name
     if deck_language == "zh" or (hasattr(deck_language, 'value') and deck_language.value == "zh"):
         if source_type in {"frequency", "word-list"}:
             return MANDARIN_NOTE_TYPE_NAME

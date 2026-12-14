@@ -827,8 +827,23 @@ def test_highlight_definition_uses_short_card_language_label(language, raw, expe
                    language=SupportedLanguage(language)).model_copy(update={"definitions": raw})
     note = build_multilang_note(row)
     fields = dict(zip((field["name"] for field in note.model.fields), note.fields, strict=True))
-    assert fields["Definition"] == expected
+    assert fields["Definition"].replace('<b class="hl-pos">', "").replace("</b>", "") == expected
     assert row.definitions == raw
+
+
+def test_german_highlight_has_two_ordered_recordings_and_only_marks_whole_words():
+    row = make_row(item_key="Pflock", language=SupportedLanguage.DE, sort_index=1,
+                   source_type="kindle-highlights", example_sentence="Holzpflock und Pflock.").model_copy(
+                       update={"definitions": "noun: ein kurzer Stab."})
+    note = build_multilang_note(row)
+    fields = dict(zip((field["name"] for field in note.model.fields), note.fields, strict=True))
+    assert fields["word_audio"] == row.word_audio
+    assert fields["sentence_audio"] == row.sentence_audio
+    front = note.model.templates[0]["qfmt"]
+    assert front.index("{{word_audio}}") < front.index("{{sentence_audio}}")
+    assert fields["Example Sentence"] == 'Holzpflock und <u class="hl-target">Pflock</u>.'
+    assert fields["Definition"] == '<b class="hl-pos">Subst.</b> Ein kurzer Stab.'
+    assert note.guid == row.note_guid
 
 
 def test_export_highlight_anki_package_uses_highlight_model_and_bundles_media(

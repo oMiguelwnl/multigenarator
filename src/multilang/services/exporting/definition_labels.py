@@ -46,6 +46,15 @@ _LOCAL_NAMES = {
     for category, name in names.items()
 }
 _PREFIX = re.compile(r"(^|; |<br\s*/?>)([^\W\d_]+(?:[ -][^\W\d_]+)?):\s+(\S)")
+_GERMAN_LABEL = re.compile(
+    r"(^|; |<br\s*/?>)("
+    + "|".join(re.escape(label) for label in _SHORT_LABELS["de"].values())
+    + r")(?=\s)"
+)
+
+
+def mark_german_labels(definition: str) -> str:
+    return _GERMAN_LABEL.sub(r'\1<b class="hl-pos">\2</b>', definition)
 
 
 def highlight_definition(value: str, language: SupportedLanguage) -> str:

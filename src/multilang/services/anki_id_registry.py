@@ -61,6 +61,12 @@ ANKI_ID_REGISTRY: tuple[AnkiIdRegistration, ...] = (
     AnkiIdRegistration("japanese_frequency", "model", AnkiIdKind.MODEL, 1_762_800_701),
     AnkiIdRegistration("japanese_frequency", "deck", AnkiIdKind.DECK, 1_762_800_702),
     AnkiIdRegistration("japanese_highlight", "model", AnkiIdKind.MODEL, 1_762_800_703),
+    AnkiIdRegistration("german_highlight", "model", AnkiIdKind.MODEL, 1_762_800_704),
+    *(
+        AnkiIdRegistration("native_german_highlight_v2", role, AnkiIdKind.MODEL,
+                           1_762_803_300 + index, reserved=True)
+        for index, role in enumerate(("recognition", "reverse", "listening", "cloze"), start=1)
+    ),
     *(
         AnkiIdRegistration("native_japanese_highlight_v2", role, AnkiIdKind.MODEL,
                            1_762_803_200 + index, reserved=True)
@@ -221,9 +227,10 @@ def frequency_level_deck_id(language: str, level: int) -> int:
 
 def native_anki_model_id(*, language: str, source_type: str, role: str) -> int:
     """Resolve only preallocated exact field/template contracts."""
-    if language == "ja" and source_type == "kindle-highlights":
+    if language in {"ja", "de"} and source_type == "kindle-highlights":
+        family = "native_japanese_highlight_v2" if language == "ja" else "native_german_highlight_v2"
         for entry in ANKI_ID_REGISTRY:
-            if entry.family == "native_japanese_highlight_v2" and entry.kind is AnkiIdKind.MODEL and entry.role == role:
+            if entry.family == family and entry.kind is AnkiIdKind.MODEL and entry.role == role:
                 return entry.value
         raise ValueError("unregistered native Anki model contract")
     key = f"{language}:{source_type}:{role}"

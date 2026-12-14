@@ -105,7 +105,7 @@ def make_asset(*, item_key: str, asset_kind: AudioAssetKind, status: AudioSynthe
             format=AudioFormat.AUDIO_24KHZ_48KBITRATE_MONO_MP3,
             text_hash=normalized.text_hash or "",
             ssml_hash=normalized.ssml_hash or "",
-            storage_path=f"audio/{asset_kind.value}/{item_key}.mp3",
+            storage_path=f"audio/{asset_kind.value}/{item_key.replace(':', '_')}.mp3",
             byte_size=len(SILENT_MP3) if status is AudioSynthesisStatus.SYNTHESIZED else 0,
             duration_ms=800 if status is AudioSynthesisStatus.SYNTHESIZED else None,
             status=status,
@@ -361,7 +361,12 @@ def test_generate_audio_items_service_tracks_fallback_and_failure_counters() -> 
     assert result.failed_items == 1
 
 
-def test_generate_audio_items_service_creates_only_sentence_audio_for_highlights() -> None:
+@pytest.mark.parametrize(("language", "expected"), [
+    (SupportedLanguage.EN, [AudioAssetKind.SENTENCE]),
+    (SupportedLanguage.DE, [AudioAssetKind.WORD, AudioAssetKind.SENTENCE]),
+])
+def test_generate_audio_items_service_uses_highlight_template_audio(language, expected, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     item_key = "highlight:abc:wash"
     prepared_word = make_asset(item_key=item_key, asset_kind=AudioAssetKind.WORD, status=AudioSynthesisStatus.PENDING)
     prepared_sentence = make_asset(item_key=item_key, asset_kind=AudioAssetKind.SENTENCE, status=AudioSynthesisStatus.PENDING)
@@ -378,12 +383,11 @@ def test_generate_audio_items_service_creates_only_sentence_audio_for_highlights
         audio_synthesis_service=synthesis,
     )
 
-    result = service.execute(job_id="job-1", deck_language=SupportedLanguage.EN)
+    result = service.execute(job_id="job-1", deck_language=language)
 
-    assert result.processed_items == 1
-    assert {asset.asset_kind for asset in audio_repository.saved_assets} == {AudioAssetKind.SENTENCE}
-    assert len(synthesis.synthesized) == 1
-    assert synthesis.synthesized[0].asset_kind is AudioAssetKind.SENTENCE
+    assert result.processed_items == len(expected)
+    assert [asset.asset_kind for asset in audio_repository.saved_assets] == expected
+    assert [asset.asset_kind for asset in synthesis.synthesized] == expected
     assert job_repository.successes == [("job-1", item_key, JobStage.SYNTHESIZE_AUDIO)]
 
 

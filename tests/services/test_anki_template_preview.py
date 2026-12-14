@@ -62,7 +62,8 @@ def test_preview_catalog_only_advertises_templates_that_exporters_provide():
 def test_highlight_examples_match_the_language_and_field_schema():
     manifest = _build_manifest()
     samples = manifest["highlightExamples"]
-    assert samples["de"]["Definition"].startswith("Subst. Ein ")
+    assert samples["de"]["Definition"].startswith('<b class="hl-pos">Subst.</b> Ein ')
+    assert '<u class="hl-target">Haus</u>' in samples["de"]["Example Sentence"]
     assert samples["fr"]["Definition"].startswith("N. Un ")
     for key, template in manifest["catalog"].items():
         if key.startswith("kindle-highlights:"):

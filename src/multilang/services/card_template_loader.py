@@ -30,6 +30,7 @@ _TEMPLATE_FILES = {
     "normal_card": "normal_card.md",
     "frequency_card": "frequency_card.md",
     "highlight_card": "highlight_card.md",
+    "german_highlight_card": "german_highlight_card.md",
     "latin_mvp_card": "latin_mvp_card.md",
     "japanese_card": "japanese_card.md",
     "japanese_frequency_card": "japanese_frequency_card.md",
@@ -131,12 +132,15 @@ def load_card_template(
     if is_la:
         source_type = "latin-mvp"
     profile = get_source_profile(source_type)
-    template_path = TEMPLATE_ROOT.joinpath(_TEMPLATE_FILES[profile.template_name])
+    template_name = profile.template_name
+    if language == SupportedLanguage.DE and source_type == "kindle-highlights":
+        template_name = "german_highlight_card"
+    template_path = TEMPLATE_ROOT.joinpath(_TEMPLATE_FILES[template_name])
     content = template_path.read_text(encoding="utf-8")
     template = _parse_card_template(
         content,
         template_path=template_path,
-        source_template_name=profile.template_name,
+        source_template_name=template_name,
     )
     if profile.source_type == "frequency" and language is SupportedLanguage.EN:
         template = _localize_english_frequency_labels(template)

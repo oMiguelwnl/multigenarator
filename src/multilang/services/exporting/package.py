@@ -107,6 +107,9 @@ def build_multilang_model(
         "korean-grammar": registry_id(family="korean_grammar", role="model", kind=AnkiIdKind.MODEL),
     }[profile.source_type]
     note_type_name = profile.note_type_name
+    if language == SupportedLanguage.DE and source_type == "kindle-highlights":
+        model_id = registry_id(family="german_highlight", role="model", kind=AnkiIdKind.MODEL)
+        note_type_name = "Multilang::German Highlights v2"
     if language == SupportedLanguage.KO and source_type in _KOREAN_SOURCE_FAMILIES:
         model_id, _, note_type_name = _KOREAN_SOURCE_FAMILIES[source_type]
     if language == SupportedLanguage.JA and source_type == "kindle-highlights":
