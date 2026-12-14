@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { saveProductionDraft, availableSupportLanguages, isSupportLanguageAllowed, changeStudyLanguage, changeMaterial, supportLanguageLabels } from './model';
 import type { Draft } from './model';
 import { LANGUAGE_CODES } from './anki-preview';
-import { materialId, materialLabels, languageName, repairProduction, startProduction, statusLabels } from './production-api';
+import { materialId, materialLabels, languageName, repairProduction, startProduction, statusLabels, usesStudyLanguage } from './production-api';
 import { useProductions } from './use-productions';
 import { RealProductionResult } from './RealProductionResult';
 import { sourceKindFor } from './source-files';
@@ -210,11 +210,11 @@ function App() {
                 if (next.highlightInput !== draft.highlightInput) setToast('Para coreano, o apoio é português e os destaques usam o modo de trechos de leitura.');
                 else if (next.supportLanguage !== draft.supportLanguage) setToast('Para coreano, o idioma de apoio foi ajustado para português.');
               }} options={['Inglês', 'Coreano', 'Japonês', 'Latim', 'Espanhol', 'Francês', 'Alemão', 'Italiano', 'Português', 'Polonês', 'Turco', 'Romeno', 'Russo', 'Holandês', 'Mandarim', 'Tcheco', 'Dinamarquês', 'Finlandês', 'Grego', 'Croata', 'Húngaro', 'Norueguês', 'Sueco'].map(l => ({ value: l, label: l }))}/></label>
-              <label>Idioma de apoio<SelectMenu value={draft.supportLanguage} disabled={draft.language === 'Coreano'} describedBy={draft.language === 'Coreano' ? 'support-language-help korean-support-constraint' : 'support-language-help'} onChange={value => {
+              {usesStudyLanguage(draft) ? <label>Idioma das definições<input readOnly value={draft.language}/></label> : <label>Idioma de apoio<SelectMenu value={draft.supportLanguage} disabled={draft.language === 'Coreano'} describedBy={draft.language === 'Coreano' ? 'support-language-help korean-support-constraint' : 'support-language-help'} onChange={value => {
                 if (isSupportLanguageAllowed(draft.language, value)) setDraft({ ...draft, supportLanguage: value });
-              }} options={availableSupportLanguages(draft.language).map(code => ({ value: code, label: supportLanguageLabels[code] }))}/></label>
+              }} options={availableSupportLanguages(draft.language).map(code => ({ value: code, label: supportLanguageLabels[code] }))}/></label>}
             </div>
-            <p className="field-note support-language-help" id="support-language-help">Idioma das definições, traduções das frases e rótulos dos cartões deste deck. O aplicativo continua em português.</p>
+            <p className="field-note support-language-help" id="support-language-help">{usesStudyLanguage(draft) ? 'As definições e os exemplos usam o idioma estudado.' : 'Idioma das definições, traduções das frases e rótulos dos cartões deste deck. O aplicativo continua em português.'}</p>
             {draft.language === 'Coreano' && <p className="field-note language-constraint" id="korean-support-constraint">Para coreano, apenas português está disponível como idioma de apoio.</p>}
             <label>Tipo de material<SelectMenu value={draft.kind} onChange={value => {
               const next = changeMaterial(draft, value);
@@ -236,7 +236,7 @@ function App() {
           <div className="form-actions"><button type="button" className="button secondary" disabled={busy || readingFile || savingDraft || loadingDrafts} onClick={saveDraft}>{savingDraft ? 'Salvando…' : 'Salvar rascunho'}</button><button className="button primary" disabled={busy || readingFile || savingDraft || !canStart}>{busy ? 'Iniciando…' : 'Gerar produção'}</button></div>
           {!canStart && <p className="field-note" role="status">{!offered ? 'A geração desta combinação está indisponível no serviço local.' : !compatibleSupport ? 'Esta modalidade requer português como idioma de apoio.' : 'Anexe um arquivo com itens reconhecidos na prévia.'}</p>}
         </form>
-        <aside className="summary panel"><h2>Sua produção</h2><dl><dt>Idioma estudado</dt><dd>{draft.language}</dd><dt>Idioma de apoio</dt><dd>{supportLanguageLabels[draft.supportLanguage]}</dd><dt>Material</dt><dd>{draft.kind}</dd>{sourceKind && <><dt>Arquivo</dt><dd>{draft.attachment?.file.name ?? 'Ainda não anexado'}</dd></>}</dl></aside>
+        <aside className="summary panel"><h2>Sua produção</h2><dl><dt>Idioma estudado</dt><dd>{draft.language}</dd>{!usesStudyLanguage(draft) && <><dt>Idioma de apoio</dt><dd>{supportLanguageLabels[draft.supportLanguage]}</dd></>}<dt>Material</dt><dd>{draft.kind}</dd>{sourceKind && <><dt>Arquivo</dt><dd>{draft.attachment?.file.name ?? 'Ainda não anexado'}</dd></>}</dl></aside>
         </div>
       </>}
 

@@ -16,13 +16,15 @@ export type Production = {
 export const statusLabels = { queued: 'Na fila', running: 'Em andamento', completed: 'Concluída', failed: 'Falhou' };
 export const languageName = (code: string) => Object.keys(LANGUAGE_CODES).find(label => LANGUAGE_CODES[label] === code) ?? code;
 export const materialId = (label: string) => (Object.keys(materialLabels) as Material[]).find(id => materialLabels[id] === label);
+export const usesStudyLanguage = (draft: Draft) => materialId(draft.kind) === 'highlights' && draft.language !== 'Coreano';
 
 export async function startProduction(draft: Draft, id: string): Promise<Production> {
   const kind = materialId(draft.kind);
   if (!kind) throw new Error('Selecione um tipo de material disponível.');
   const file = kind === 'highlights' || kind === 'word-list' ? draft.attachment?.file : undefined;
   return studioApi('productions', 'POST', {
-    id, name: draft.name.trim(), language: LANGUAGE_CODES[draft.language], supportLanguage: draft.supportLanguage,
+    id, name: draft.name.trim(), language: LANGUAGE_CODES[draft.language],
+    ...(!usesStudyLanguage(draft) && { supportLanguage: draft.supportLanguage }),
     kind, ...(kind === 'frequency' ? { level: draft.level ?? 1 } : {}),
     ...(kind === 'highlights' ? { highlightInput: draft.highlightInput ?? 'text' } : {}),
     ...(file ? { sourceText: await file.text(), sourceExtension: file.name.split('.').pop()?.toLowerCase() } : {}),

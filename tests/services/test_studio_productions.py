@@ -15,6 +15,19 @@ def setup_service(root, run):
     return service, TestClient(app)
 
 
+def test_highlights_default_to_study_language(tmp_path):
+    calls = []
+    service, client = setup_service(tmp_path, lambda args, observe: calls.append(args))
+    payload = dict(id=str(uuid4()), name="Musgrave", language="de", kind="highlights",
+                   sourceExtension="txt", sourceText="Pflock", highlightInput="vocabulary")
+    response = client.post("/studio-api/productions", json=payload)
+    service.close()
+    assert response.status_code == 202
+    assert response.json()["supportLanguage"] == "de"
+    assert "--support-language" not in calls[0]
+    assert calls[0][calls[0].index("--highlight-input") + 1] == "vocabulary"
+
+
 def test_file_generation_runs_once_and_reopens_export(tmp_path):
     job_id = str(uuid4())
     calls = []

@@ -24,7 +24,7 @@ test('production submits only the options and source allowed by the material', a
   const source = { sourceText: 'uno\ndos', sourceExtension: 'txt' };
   assert.deepEqual(await Promise.all(calls.map(request => request.json())), [
     { ...common, kind: 'frequency', level: 2 }, { ...common, ...source, kind: 'word-list' },
-    { ...common, ...source, kind: 'highlights', highlightInput: 'vocabulary' },
+    { id: 'a', name: 'Curso', language: 'es', ...source, kind: 'highlights', highlightInput: 'vocabulary' },
   ]);
 });
 

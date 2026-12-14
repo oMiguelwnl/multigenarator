@@ -44,7 +44,7 @@ class ProductionRequest(BaseModel):
     id: UUID
     name: str = Field(min_length=1, max_length=100)
     language: SupportedLanguage
-    supportLanguage: Literal["pt", "en", "es"]
+    supportLanguage: Literal["pt", "en", "es"] | None = None
     kind: Kind
     level: int | None = Field(default=None, ge=1, le=3)
     highlightInput: Literal["text", "vocabulary"] = "text"
@@ -57,6 +57,8 @@ class ProductionRequest(BaseModel):
             raise ValueError("invalid name")
         if self.kind not in catalog()[self.language.value]:
             raise ValueError("unsupported material")
+        if self.supportLanguage is None and self.kind != "highlights":
+            raise ValueError("support language required")
         if self.supportLanguage != "pt" and (self.language == "ko" or self.kind not in GENERIC):
             raise ValueError("unsupported support language")
         if self.level is not None and self.kind != "frequency":
@@ -199,7 +201,7 @@ class ProductionService:
                     return existing
                 now = datetime.now(UTC)
                 row = _Receipt(id=req.id, name=req.name.strip(), language=req.language.value,
-                               supportLanguage=req.supportLanguage, kind=req.kind, status="queued",
+                               supportLanguage=req.supportLanguage or req.language.value, kind=req.kind, status="queued",
                                stage="Fila", message="Aguardando execução.", createdAt=now,
                                updatedAt=now, fingerprint=fingerprint)
                 self._save(row)
@@ -273,8 +275,9 @@ class ProductionService:
                     self._run_command(["synthesize-audio", "--job-id", str(row.jobId), "--missing-only"], observe)
                 elif req.kind in GENERIC:
                     self._set(row, status="running", stage="Vocabulário", message="Preparando a fonte.")
-                    args = ["generate", "--language", req.language.value, "--source", req.kind,
-                            "--support-language", req.supportLanguage]
+                    args = ["generate", "--language", req.language.value, "--source", req.kind]
+                    if req.supportLanguage is not None:
+                        args += ["--support-language", req.supportLanguage]
                     if req.level is not None:
                         args += ["--level", str(req.level)]
                     if req.kind == "highlights":
