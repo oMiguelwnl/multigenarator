@@ -77,6 +77,6 @@ def test_japanese_highlight_apkg_and_tsv_have_identical_fields(tmp_path):
     assert len(model["flds"]) == 11
     tabular = write_export_tabular_bundle(rows=[row], export_format=ExportArtifactFormat.TSV,
         output_dir=tmp_path / "tsv", deck_name="Synthetic Japanese highlights", note_type_name=model["name"])
-    with tabular.output_path.open() as handle:
+    with tabular.output_path.open(encoding="utf-8", newline="") as handle:
         data = list(csv.reader((line for line in handle if not line.startswith("#")), delimiter="\t"))
     assert data == [fields.split("\x1f")]

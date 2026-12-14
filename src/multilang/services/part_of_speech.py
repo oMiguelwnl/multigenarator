@@ -22,6 +22,29 @@ CANONICAL_PART_OF_SPEECH_LABELS = (
     "auxiliary verb",
 )
 
+LOCALIZED_DEFINITION_LABELS = {
+    "cs": {"noun": "podstatné jméno", "verb": "sloveso", "adjective": "přídavné jméno", "adverb": "příslovce"},
+    "de": {"noun": "Substantiv", "verb": "Verb", "adjective": "Adjektiv", "adverb": "Adverb"},
+    "el": {"noun": "ουσιαστικό", "verb": "ρήμα", "adjective": "επίθετο", "adverb": "επίρρημα"},
+    "en": {"noun": "noun", "verb": "verb", "adjective": "adjective", "adverb": "adverb"},
+    "es": {"noun": "sustantivo", "verb": "verbo", "adjective": "adjetivo", "adverb": "adverbio"},
+    "fi": {"noun": "substantiivi", "verb": "verbi", "adjective": "adjektiivi", "adverb": "adverbi"},
+    "fr": {"noun": "nom", "verb": "verbe", "adjective": "adjectif", "adverb": "adverbe"},
+    "hr": {"noun": "imenica", "verb": "glagol", "adjective": "pridjev", "adverb": "prilog"},
+    "hu": {"noun": "főnév", "verb": "ige", "adjective": "melléknév", "adverb": "határozószó"},
+    "it": {"noun": "sostantivo", "verb": "verbo", "adjective": "aggettivo", "adverb": "avverbio"},
+    "ja": {"noun": "名詞", "verb": "動詞", "adjective": "形容詞", "adverb": "副詞"},
+    "nb": {"noun": "substantiv", "verb": "verb", "adjective": "adjektiv", "adverb": "adverb"},
+    "nl": {"noun": "zelfstandig naamwoord", "verb": "werkwoord", "adjective": "bijvoeglijk naamwoord", "adverb": "bijwoord"},
+    "pl": {"noun": "rzeczownik", "verb": "czasownik", "adjective": "przymiotnik", "adverb": "przysłówek"},
+    "pt": {"noun": "substantivo", "verb": "verbo", "adjective": "adjetivo", "adverb": "advérbio"},
+    "ro": {"noun": "substantiv", "verb": "verb", "adjective": "adjectiv", "adverb": "adverb"},
+    "ru": {"noun": "существительное", "verb": "глагол", "adjective": "прилагательное", "adverb": "наречие"},
+    "sv": {"noun": "substantiv", "verb": "verb", "adjective": "adjektiv", "adverb": "adverb"},
+    "tr": {"noun": "isim", "verb": "fiil", "adjective": "sıfat", "adverb": "zarf"},
+}
+
+
 _GENERIC_PART_OF_SPEECH_VALUES = {"", "term", "unknown", "word"}
 
 _PART_OF_SPEECH_ALIASES = {
@@ -329,6 +352,7 @@ _FUNCTION_WORD_LABELS = {
 
 __all__ = [
     "CANONICAL_PART_OF_SPEECH_LABELS",
+    "LOCALIZED_DEFINITION_LABELS",
     "canonical_part_of_speech_label",
     "infer_function_word_part_of_speech",
     "resolve_part_of_speech_label",

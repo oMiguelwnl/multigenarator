@@ -7,6 +7,7 @@ export type AnkiTemplateDefinition = {
 
 export type AnkiTemplateManifest = {
   version: number;
+  highlightExamples?: Record<string, Record<string, string>>;
   catalog: Record<string, string>;
   templates: Record<string, AnkiTemplateDefinition>;
 };

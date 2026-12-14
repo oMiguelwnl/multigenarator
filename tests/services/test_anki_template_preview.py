@@ -59,6 +59,18 @@ def test_preview_catalog_only_advertises_templates_that_exporters_provide():
     assert "japanese-kana:en" not in catalog
 
 
+def test_highlight_examples_match_the_language_and_field_schema():
+    manifest = _build_manifest()
+    samples = manifest["highlightExamples"]
+    assert samples["de"]["Definition"].startswith("Subst. Ein ")
+    assert samples["fr"]["Definition"].startswith("N. Un ")
+    for key, template in manifest["catalog"].items():
+        if key.startswith("kindle-highlights:"):
+            sample = samples[key.split(":")[1]]
+            assert sample.keys() <= set(manifest["templates"][template]["fields"])
+            assert sample.get("Word", sample.get("Target Word")) in sample.get("Example Sentence", sample.get("Sentence"))
+
+
 def test_generated_frontend_manifest_matches_current_export_templates():
     manifest_path = (
         Path(__file__).parents[2]

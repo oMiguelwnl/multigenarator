@@ -3,6 +3,7 @@
 from html import unescape
 
 from multilang.domain.exporting import ExportCardRow
+from multilang.services.exporting.definition_labels import highlight_definition
 from multilang.services.mandarin_orthography import render_mandarin_sentence
 
 
@@ -14,6 +15,8 @@ def rendered_field_mapping(
 ) -> dict[str, object]:
     """Keep snapshots immutable and format Mandarin from their saved pinyin."""
     mapping = row.ordered_field_mapping(field_names=field_names)
+    if row.identity.source_type == "kindle-highlights" and "Definition" in mapping:
+        mapping["Definition"] = highlight_definition(row.definitions, row.identity.language)
     if row.identity.language.value == "zh" and "Sentence Pinyin" in mapping:
         mapping["Example Sentence"] = render_mandarin_sentence(
             sentence=unescape(row.example_sentence),

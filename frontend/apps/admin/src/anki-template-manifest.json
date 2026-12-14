@@ -1,5 +1,142 @@
 {
   "version": 1,
+  "highlightExamples": {
+    "de": {
+      "Word": "Haus",
+      "Example Sentence": "Das Haus steht am Fluss.",
+      "Definition": "Subst. Ein Gebäude, in dem Menschen wohnen.",
+      "IPA": "[haʊ̯s]"
+    },
+    "en": {
+      "Word": "house",
+      "Example Sentence": "The house is near the river.",
+      "Definition": "N. A building where people live.",
+      "IPA": ""
+    },
+    "pt": {
+      "Word": "casa",
+      "Example Sentence": "A casa fica perto do rio.",
+      "Definition": "Subst. Uma construção onde as pessoas moram.",
+      "IPA": ""
+    },
+    "es": {
+      "Word": "casa",
+      "Example Sentence": "La casa está cerca del río.",
+      "Definition": "Sust. Un edificio donde viven personas.",
+      "IPA": ""
+    },
+    "fr": {
+      "Word": "maison",
+      "Example Sentence": "La maison est près de la rivière.",
+      "Definition": "N. Un bâtiment où habitent des personnes.",
+      "IPA": ""
+    },
+    "it": {
+      "Word": "casa",
+      "Example Sentence": "La casa è vicino al fiume.",
+      "Definition": "Sost. Un edificio in cui si abita.",
+      "IPA": ""
+    },
+    "nl": {
+      "Word": "huis",
+      "Example Sentence": "Het huis staat aan de rivier.",
+      "Definition": "Zn. Een gebouw waarin mensen wonen.",
+      "IPA": ""
+    },
+    "sv": {
+      "Word": "hus",
+      "Example Sentence": "Vi bor i ett hus vid floden.",
+      "Definition": "Subst. En byggnad där människor bor.",
+      "IPA": ""
+    },
+    "da": {
+      "Word": "hus",
+      "Example Sentence": "Vi bor i et hus ved floden.",
+      "Definition": "Subst. En bygning, hvor mennesker bor.",
+      "IPA": ""
+    },
+    "nb": {
+      "Word": "hus",
+      "Example Sentence": "Vi bor i et hus ved elva.",
+      "Definition": "Subst. En bygning der mennesker bor.",
+      "IPA": ""
+    },
+    "fi": {
+      "Word": "talo",
+      "Example Sentence": "Tuo talo on joen rannalla.",
+      "Definition": "Subst. Rakennus, jossa ihmiset asuvat.",
+      "IPA": ""
+    },
+    "pl": {
+      "Word": "dom",
+      "Example Sentence": "Nasz dom stoi nad rzeką.",
+      "Definition": "Rzecz. Budynek, w którym mieszkają ludzie.",
+      "IPA": ""
+    },
+    "cs": {
+      "Word": "dům",
+      "Example Sentence": "Náš dům stojí u řeky.",
+      "Definition": "Podst.jm. Budova, ve které bydlí lidé.",
+      "IPA": ""
+    },
+    "hr": {
+      "Word": "kuća",
+      "Example Sentence": "Naša kuća je uz rijeku.",
+      "Definition": "Im. Zgrada u kojoj ljudi žive.",
+      "IPA": ""
+    },
+    "hu": {
+      "Word": "ház",
+      "Example Sentence": "A ház a folyó mellett áll.",
+      "Definition": "Fn. Épület, amelyben emberek laknak.",
+      "IPA": ""
+    },
+    "ru": {
+      "Word": "дом",
+      "Example Sentence": "Наш дом стоит у реки.",
+      "Definition": "Сущ. Здание, в котором живут люди.",
+      "IPA": ""
+    },
+    "ro": {
+      "Word": "casă",
+      "Example Sentence": "Locuim într-o casă lângă râu.",
+      "Definition": "Subst. O clădire în care locuiesc oameni.",
+      "IPA": ""
+    },
+    "tr": {
+      "Word": "ev",
+      "Example Sentence": "Bu ev nehrin yanında.",
+      "Definition": "İs. İnsanların yaşadığı yapı.",
+      "IPA": ""
+    },
+    "el": {
+      "Word": "σπίτι",
+      "Example Sentence": "Το σπίτι είναι κοντά στο ποτάμι.",
+      "Definition": "Ουσ. Κτίριο όπου μένουν άνθρωποι.",
+      "IPA": ""
+    },
+    "zh": {
+      "Word": "房子",
+      "Example Sentence": "这座房子在河边。",
+      "Definition": "名词 供人居住的建筑物。",
+      "IPA": ""
+    },
+    "ko": {
+      "Word": "집",
+      "Example Sentence": "우리 집은 강 근처에 있어요.",
+      "Definition": "명사 사람이 사는 건물.",
+      "IPA": ""
+    },
+    "ja": {
+      "Target Word": "家",
+      "Word Reading": "家[いえ]",
+      "Word Romaji": "ie",
+      "Sentence": "家は川の近くにあります。",
+      "Sentence Furigana": "家[いえ]は 川[かわ]の 近[ちか]くにあります。",
+      "Sentence Romaji": "Ie wa kawa no chikaku ni arimasu.",
+      "Definition": "名詞 人が住む建物。"
+    }
+  },
   "catalog": {
     "frequency:cs": "043d63996262ca16",
     "frequency:da": "043d63996262ca16",

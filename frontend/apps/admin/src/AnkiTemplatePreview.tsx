@@ -3,6 +3,7 @@ import templateManifest from './anki-template-manifest.json';
 import {
   buildPreviewFields,
   getAnkiTemplate,
+  LANGUAGE_CODES,
   renderAnkiPreviewDocument,
   type AnkiTemplateManifest,
   type PreviewCard,
@@ -21,8 +22,12 @@ export function AnkiTemplatePreview({ deckType, language, card }: Props) {
   const template = getAnkiTemplate(manifest, deckType, language);
   const srcDoc = useMemo(() => {
     if (!template) return '';
-    return renderAnkiPreviewDocument(template, buildPreviewFields(template.fields, card), side);
-  }, [template, card, side]);
+    const fields = buildPreviewFields(template.fields, card);
+    if (!card && deckType === 'Destaques de leitura') {
+      Object.assign(fields, manifest.highlightExamples?.[LANGUAGE_CODES[language]]);
+    }
+    return renderAnkiPreviewDocument(template, fields, side);
+  }, [template, card, side, deckType, language]);
 
   if (!template) {
     return (

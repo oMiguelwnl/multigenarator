@@ -44,7 +44,7 @@ def make_highlight_row() -> ExportCardRow:
         word="casa",
         front_of_card="casa",
         ipa="/ˈka.zɐ/",
-        definitions="a place where someone lives",
+        definitions="noun: uma construção destinada à moradia.",
         example_sentence="A casa fica perto do rio.",
         translation="must not appear in highlight export artifacts",
         sentence_audio="[sound:casa-sentence.mp3]",
@@ -143,7 +143,7 @@ def test_highlight_csv_and_tsv_headers_match_strict_anki_import_metadata(
         "/ˈka.zɐ/",
         "A casa fica perto do rio.",
         "[sound:casa-sentence.mp3]",
-        "a place where someone lives",
+        "Subst. Uma construção destinada à moradia.",
         "",
     ]
     assert "Translation" not in csv_lines[4]

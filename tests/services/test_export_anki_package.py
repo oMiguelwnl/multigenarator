@@ -808,6 +808,29 @@ def test_export_anki_package_deduplicates_shared_media_before_packaging(tmp_path
     assert sorted(media_manifest.values()) == ["run-sentence.mp3", "run-word.mp3"]
 
 
+@pytest.mark.parametrize(("language", "raw", "expected"), [
+    ("de", "noun: Ein kurzer, meist zugespitzter Pfahl, den man in den Boden schlägt.",
+     "Subst. Ein kurzer, meist zugespitzter Pfahl, den man in den Boden schlägt."),
+    ("de", "adjective: ohne Absicht; adverb: aus Versehen", "Adj. Ohne Absicht; Adv. Aus Versehen"),
+    ("de", "Substantiv: Pfahl &amp; Stütze", "Subst. Pfahl &amp; Stütze"),
+    ("de", "Subst. Ein kurzer Pfahl.", "Subst. Ein kurzer Pfahl."),
+    ("de", "Beispiel: ein kurzer Pfahl", "Beispiel: ein kurzer Pfahl"),
+    ("de", "term: eine feste Wendung", "Eine feste Wendung"),
+    ("es", "noun: un poste", "Sust. Un poste"),
+    ("fr", "noun: un piquet", "N. Un piquet"),
+    ("pl", "verb: robić", "Czas. Robić"),
+    ("ko", "substantivo: casa", "명사 Casa"),
+    ("tr", "verb: istemek", "Fi. İstemek"),
+])
+def test_highlight_definition_uses_short_card_language_label(language, raw, expected):
+    row = make_row(item_key="test", sort_index=1, source_type="kindle-highlights",
+                   language=SupportedLanguage(language)).model_copy(update={"definitions": raw})
+    note = build_multilang_note(row)
+    fields = dict(zip((field["name"] for field in note.model.fields), note.fields, strict=True))
+    assert fields["Definition"] == expected
+    assert row.definitions == raw
+
+
 def test_export_highlight_anki_package_uses_highlight_model_and_bundles_media(
     tmp_path: Path,
 ) -> None:

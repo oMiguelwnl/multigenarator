@@ -7,6 +7,7 @@ import json
 from typing import Any
 
 from multilang.domain.jobs import SupportedLanguage
+from multilang.services.exporting.definition_labels import highlight_definition
 from multilang.services.exporting.package import build_multilang_model
 from multilang.services.japanese_kana_deck import build_kana_model
 from multilang.services.korean_foundation_export import (
@@ -19,6 +20,46 @@ from multilang.services.russian_phoneme_deck import (
     build_polish_phoneme_model,
     build_russian_phoneme_model,
 )
+
+
+def _highlight_examples() -> dict[str, dict[str, str]]:
+    """Static examples only. Never include imported highlights in the frontend bundle."""
+    examples = {}
+    for code, (word, sentence, meaning) in {
+        "de": ("Haus", "Das Haus steht am Fluss.", "Ein Gebäude, in dem Menschen wohnen."),
+        "en": ("house", "The house is near the river.", "A building where people live."),
+        "pt": ("casa", "A casa fica perto do rio.", "Uma construção onde as pessoas moram."),
+        "es": ("casa", "La casa está cerca del río.", "Un edificio donde viven personas."),
+        "fr": ("maison", "La maison est près de la rivière.", "Un bâtiment où habitent des personnes."),
+        "it": ("casa", "La casa è vicino al fiume.", "Un edificio in cui si abita."),
+        "nl": ("huis", "Het huis staat aan de rivier.", "Een gebouw waarin mensen wonen."),
+        "sv": ("hus", "Vi bor i ett hus vid floden.", "En byggnad där människor bor."),
+        "da": ("hus", "Vi bor i et hus ved floden.", "En bygning, hvor mennesker bor."),
+        "nb": ("hus", "Vi bor i et hus ved elva.", "En bygning der mennesker bor."),
+        "fi": ("talo", "Tuo talo on joen rannalla.", "Rakennus, jossa ihmiset asuvat."),
+        "pl": ("dom", "Nasz dom stoi nad rzeką.", "Budynek, w którym mieszkają ludzie."),
+        "cs": ("dům", "Náš dům stojí u řeky.", "Budova, ve které bydlí lidé."),
+        "hr": ("kuća", "Naša kuća je uz rijeku.", "Zgrada u kojoj ljudi žive."),
+        "hu": ("ház", "A ház a folyó mellett áll.", "Épület, amelyben emberek laknak."),
+        "ru": ("дом", "Наш дом стоит у реки.", "Здание, в котором живут люди."),
+        "ro": ("casă", "Locuim într-o casă lângă râu.", "O clădire în care locuiesc oameni."),
+        "tr": ("ev", "Bu ev nehrin yanında.", "İnsanların yaşadığı yapı."),
+        "el": ("σπίτι", "Το σπίτι είναι κοντά στο ποτάμι.", "Κτίριο όπου μένουν άνθρωποι."),
+        "zh": ("房子", "这座房子在河边。", "供人居住的建筑物。"),
+        "ko": ("집", "우리 집은 강 근처에 있어요.", "사람이 사는 건물."),
+        "ja": ("家", "家は川の近くにあります。", "人が住む建物。"),
+    }.items():
+        definition = highlight_definition(f"noun: {meaning}", SupportedLanguage(code))
+        if code == "ja":
+            examples[code] = {
+                "Target Word": word, "Word Reading": "家[いえ]", "Word Romaji": "ie",
+                "Sentence": sentence, "Sentence Furigana": "家[いえ]は 川[かわ]の 近[ちか]くにあります。",
+                "Sentence Romaji": "Ie wa kawa no chikaku ni arimasu.", "Definition": definition,
+            }
+        else:
+            examples[code] = {"Word": word, "Example Sentence": sentence, "Definition": definition, "IPA": ""}
+    examples["de"]["IPA"] = "[haʊ̯s]"
+    return examples
 
 
 def build_anki_template_preview_manifest() -> dict[str, Any]:
@@ -68,6 +109,7 @@ def build_anki_template_preview_manifest() -> dict[str, Any]:
 
     return {
         "version": 1,
+        "highlightExamples": _highlight_examples(),
         "catalog": dict(sorted(catalog.items())),
         "templates": dict(sorted(templates.items())),
     }

@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from multilang.domain.jobs import SupportedLanguage
+from multilang.services.part_of_speech import LOCALIZED_DEFINITION_LABELS
 from multilang.services.text_generation import (
     DefinitionGenerationRequest,
     DefinitionGenerationResult,
@@ -335,34 +336,11 @@ def _localized_sense(sense_hint: str | None, *, language: str) -> str:
     return _SENSE_TRANSLATIONS.get(sense_key, {}).get(language, sense_hint)
 
 
-_DEFINITION_LABELS = {
-    "cs": {"noun": "podstatné jméno", "verb": "sloveso", "adjective": "přídavné jméno", "adverb": "příslovce"},
-    "de": {"noun": "Substantiv", "verb": "Verb", "adjective": "Adjektiv", "adverb": "Adverb"},
-    "el": {"noun": "ουσιαστικό", "verb": "ρήμα", "adjective": "επίθετο", "adverb": "επίρρημα"},
-    "en": {"noun": "noun", "verb": "verb", "adjective": "adjective", "adverb": "adverb"},
-    "es": {"noun": "sustantivo", "verb": "verbo", "adjective": "adjetivo", "adverb": "adverbio"},
-    "fi": {"noun": "substantiivi", "verb": "verbi", "adjective": "adjektiivi", "adverb": "adverbi"},
-    "fr": {"noun": "nom", "verb": "verbe", "adjective": "adjectif", "adverb": "adverbe"},
-    "hr": {"noun": "imenica", "verb": "glagol", "adjective": "pridjev", "adverb": "prilog"},
-    "hu": {"noun": "főnév", "verb": "ige", "adjective": "melléknév", "adverb": "határozószó"},
-    "it": {"noun": "sostantivo", "verb": "verbo", "adjective": "aggettivo", "adverb": "avverbio"},
-    "ja": {"noun": "名詞", "verb": "動詞", "adjective": "形容詞", "adverb": "副詞"},
-    "nb": {"noun": "substantiv", "verb": "verb", "adjective": "adjektiv", "adverb": "adverb"},
-    "nl": {"noun": "zelfstandig naamwoord", "verb": "werkwoord", "adjective": "bijvoeglijk naamwoord", "adverb": "bijwoord"},
-    "pl": {"noun": "rzeczownik", "verb": "czasownik", "adjective": "przymiotnik", "adverb": "przysłówek"},
-    "pt": {"noun": "substantivo", "verb": "verbo", "adjective": "adjetivo", "adverb": "advérbio"},
-    "ro": {"noun": "substantiv", "verb": "verb", "adjective": "adjectiv", "adverb": "adverb"},
-    "ru": {"noun": "существительное", "verb": "глагол", "adjective": "прилагательное", "adverb": "наречие"},
-    "sv": {"noun": "substantiv", "verb": "verb", "adjective": "adjektiv", "adverb": "adverb"},
-    "tr": {"noun": "isim", "verb": "fiil", "adjective": "sıfat", "adverb": "zarf"},
-}
-
-
 def _definition_label(value: str | None) -> str:
     if value is None:
         return "term"
     normalized = " ".join(value.replace("-", " ").replace("_", " ").casefold().split())
-    return _DEFINITION_LABELS["en"].get(normalized, normalized or "term")
+    return LOCALIZED_DEFINITION_LABELS["en"].get(normalized, normalized or "term")
 
 
 def _translate_definition_text(text: str, language: str) -> str:
@@ -371,7 +349,7 @@ def _translate_definition_text(text: str, language: str) -> str:
 
     label, separator, meaning = text.partition(":")
     normalized_label = label.casefold().strip()
-    translated_label = _DEFINITION_LABELS.get(language, {}).get(normalized_label, label.strip())
+    translated_label = LOCALIZED_DEFINITION_LABELS.get(language, {}).get(normalized_label, label.strip())
     translated_meaning = _translate_definition_meaning(meaning.strip() if separator else text, language)
     return f"{translated_label}: {translated_meaning}" if separator else translated_meaning
 
