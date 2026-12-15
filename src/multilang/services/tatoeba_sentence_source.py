@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import urllib.parse
 import urllib.request
@@ -163,6 +164,8 @@ class TatoebaApiCandidateProvider:
         translation_language: str,
         page: int,
     ) -> dict:
+        if os.environ.get("MULTILANG_FORBID_NETWORK") == "1":
+            raise RuntimeError("Network access is disabled")
         params = urllib.parse.urlencode(
             {
                 "from": target_language,
