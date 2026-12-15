@@ -91,7 +91,7 @@ body.card, body {
 .hl-target { text-decoration: underline 2px var(--accent); text-underline-offset: 4px; text-decoration-skip-ink: none; }
 .hl-back #answer { border: 0; height: 1px; background: #353d48; margin: 25px 5% 21px; }
 .hl-meaning { line-height: 1.55; }
-.hl-pos { color: #95d7b2; font-weight: bold; }
+.hl-pos { color: #bcbec4; font-weight: bold; }
 .hl-image img { max-width: 100%; max-height: 280px; border-radius: 12px; margin-top: 15px; }
 @media (max-width: 460px) {
   .de-highlight { font-size: 18px; padding-block: 24px; }
