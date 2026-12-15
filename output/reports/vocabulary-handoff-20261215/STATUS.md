@@ -1,0 +1,27 @@
+# Estado do preparo lexical — 15/12/2026
+
+Inventário **somente informativo**, sem promoção de decisões, alteração do snapshot ou autorização de geração. Fontes e evidências foram lidas no checkout principal `/home/miguel/Programming/Multilang`; esta cópia do relatório pertence ao worktree isolado `/home/miguel/Programming/Multilang/.worktrees/docs-vocabulary-handoff-inventory`.
+
+## Qual é a base atual
+
+| Camada | Referência | Interpretação |
+|---|---|---|
+| Inventário publicado | `/home/miguel/Programming/Multilang/output/reports/vocabulary-readiness-continuation-20261120/root/continuation-v13/published/manifest.json` (SHA-256 `37d41f0455366a567a96370d02c01a8f8c36e128e490b53bfcab43b1e0ddc054`) e `summary.json` | 23 idiomas; 162.560 unidades de revisão e 137.916 identidades incluídas. Essas são unidades de preparação, não cartões. A publicação declara `final_frequency_approved=false`, `coverage_90_percent_verified=false`, `human_approved=false` e `production_eligible=false`; nenhum idioma tem identidade com frequência final aprovada. |
+| Revisão de fontes posterior | `/home/miguel/Programming/Multilang/output/reports/vocabulary-readiness-continuation-20261120/root/closeout-v15/REPORT.md` e `language-status-v15.md` | Das 712 unidades da baseline de revisão, 418 unidades não chinesas têm auditoria de decisões vinculadas às fontes. A contagem de 142 unidades chinesas fora das filas é diferença de conjuntos, **não** nova auditoria semântica. Não alterar automaticamente o inventário v13 por essa diferença. |
+| Checkpoint semântico posterior | `/home/miguel/Programming/Multilang/output/reports/vocabulary-readiness-continuation-20261120/root/live-checkpoints/manifest-v48.json` (SHA-256 `6152af60a10c9545233e2c94afdc8fdb355cb5727a00b429bfde7a369f170416`), `REPORT-v48.md` | Em 12/12/2026 havia 135 UIDs no backlog semântico (132 atuais + 3 históricos). É acompanhamento de revisão, **não** publicação canônica atualizada nem prova de 135 pendências restantes em todos os campos do produto. Há 28 candidatos em 18 UIDs sem auditoria independente exata; HOLDs já auditados só devem ser retomados com evidência nova. |
+| Preparação anterior | `/home/miguel/Programming/Multilang/output/reports/vocabulary-readiness-20261023/RESUMO.txt` | As 857 pendências e listas ordenadas provisórias refletem **23/10/2026**, não o estado atual. Não usar essa contagem como backlog vigente nem tratar a ordem provisória como rank geral validado. |
+
+Os hashes da publicação v13 e do checkpoint/relatório v48 foram conferidos localmente contra os manifestos que os referenciam. A verificação não substitui uma auditoria integral dos 118 arquivos publicados nem uma revisão semântica das decisões posteriores.
+
+## Ordem recomendada, sem gerar conteúdo
+
+1. **Reconciliar as camadas com IDs exatos:** vincular decisões auditadas posteriores às unidades e candidatos correspondentes da v13, fazer replay offline, conferir hashes e auditar independentemente o inventário derivado. Não subtrair contagens entre populações diferentes nem tratar a auditoria de outro worktree como já integrada. A implementação de diagnóstico existente em `/home/miguel/Programming/Multilang/.worktrees/feature-vocabulary-nonmandarin-next-phase/scripts/audit_nonmandarin_vocabulary.py` foi mantida isolada.
+2. **Continuar a fila chinesa delimitada:** partir do checkpoint v48 e de sua lista de 18 UIDs/28 candidatos ainda sem auditoria exata; manter HOLD nos casos sem evidência suficiente. Os 135 UIDs do checkpoint não devem ser publicados automaticamente como decisões finais.
+3. **Qualificar frequência e licenças por língua:** verificar corpus, versão, unidade de frequência (lema/POS), leitura, variedade, sobreposição e permissão comercial/atribuição; preservar a ordem apenas como provisória enquanto essas condições faltarem. Para latim, usar a trilha clássica separada. Não redistribuir ativos com direitos não decididos.
+4. **Medir cobertura depois de congelar o inventário:** obter amostras independentes e versionadas de fala e escrita representativas, normalizar morfologia por língua, explicitar denominador e exclusões e avaliar as duas modalidades separadamente. Revisar as filas de expansão sem aceitar candidatos automaticamente. Nenhum dos diagnósticos antigos prova 90% de cobertura geral.
+
+## Higiene de Git (não executada)
+
+`/home/miguel/Programming/Multilang/.worktrees/develop` está limpo e alinhado a `origin/develop` em `5155c1b`; o checkout principal da feature Roadmap 4 permanece separado. Os worktrees `/home/miguel/Programming/Multilang/.worktrees/fix-offline-tatoeba-guard`, `/home/miguel/Programming/Multilang/.worktrees/chore-reconcile-pstack-playwright` e `/home/miguel/Programming/Multilang/.worktrees/fix-conventional-commits-pr-trigger` estão sem alterações rastreadas, mas contêm respectivamente uma `.venv` ignorada (~1,3 GB) e diretórios `__pycache__` ignorados. Suas branches foram confirmadas ancestrais de `develop`. **Não remover sem revisar esses dados ignorados.** Outros worktrees e a feature em andamento estão fora do escopo desta limpeza.
+
+Nenhum card, tradução, áudio ou deck foi gerado. Nenhum push, merge, remoção de worktree ou alteração de dados de vocabulário foi feito nesta inspeção.
