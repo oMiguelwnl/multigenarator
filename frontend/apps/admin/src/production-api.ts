@@ -8,10 +8,20 @@ export const materialLabels = {
 } as const;
 export type Material = keyof typeof materialLabels;
 export type Catalog = Record<string, Material[]>;
+export type ProductionProgress = {
+  startedAt: string; repairing: boolean;
+  total: number; processed: number; accepted: number; review: number; textSeconds: number;
+  imported: number | null; duplicates: number; excluded: number;
+  audio: number | null; failedAudio: number; reusedAudio: number; perCard: number;
+  pairs: number; syntheses: number; repairs: number; blocked: number;
+  requests: number; tokens: number | null; cost: number | null; priced: number;
+  cache: number; hits: number; ram: number | null; exported: number | null;
+};
 export type Production = {
   id: string; name: string; language: string; supportLanguage: string; kind: Material;
   status: 'queued' | 'running' | 'completed' | 'failed'; stage: string; message: string;
   updatedAt: string; jobId: string | null; canDownload: boolean;
+  progress?: ProductionProgress | null;
 };
 export const statusLabels = { queued: 'Na fila', running: 'Em andamento', completed: 'Concluída', failed: 'Falhou' };
 export const languageName = (code: string) => Object.keys(LANGUAGE_CODES).find(label => LANGUAGE_CODES[label] === code) ?? code;

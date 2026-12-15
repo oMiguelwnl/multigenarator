@@ -16,6 +16,7 @@ from multilang.services.audio.integrity import (
     assert_word_audio_matches_word,
 )
 from multilang.services.audio.media_validation import inspect_local_mp3
+from multilang.services.generation_progress import metrics
 from multilang.services.korean_audio import korean_audio_asset_reusable
 from multilang.services.korean_frequency_ordering import require_candidate_frequency_ordering
 
@@ -60,6 +61,8 @@ class GenerateAudioItemsService:
             raise ValueError("max_items must be greater than or equal to 1")
         result = GenerateAudioItemsResult()
         processed_records = 0
+        if metrics is not None:
+            metrics.publish(audio=0, failedAudio=0, reusedAudio=0)
 
         for text_record in self.text_repository.list_accepted_records(job_id):
             if item_keys is not None and text_record.item_key not in item_keys:
@@ -112,6 +115,8 @@ class GenerateAudioItemsService:
                 if (word and sentence and word.provenance.status is AudioSynthesisStatus.SYNTHESIZED
                         and sentence.provenance.status is AudioSynthesisStatus.SYNTHESIZED):
                     assert_same_voice(word.provenance, sentence.provenance)
+                    if metrics is not None:
+                        metrics.pairs += 1
 
             for final_asset, reused in pair:
                 self.audio_repository.upsert_audio_asset(final_asset)
@@ -128,6 +133,9 @@ class GenerateAudioItemsService:
                 item_key=text_record.item_key,
                 completed_stage=JobStage.SYNTHESIZE_AUDIO,
             )
+            if metrics is not None:
+                metrics.publish(audio=result.processed_items, failedAudio=result.failed_items,
+                                reusedAudio=result.reused_items, perCard=len(assets) if not missing_only else 0)
 
         return result
 

@@ -6,6 +6,7 @@ import { LANGUAGE_CODES } from './anki-preview';
 import { materialId, materialLabels, languageName, repairProduction, startProduction, statusLabels, usesStudyLanguage } from './production-api';
 import { useProductions } from './use-productions';
 import { RealProductionResult } from './RealProductionResult';
+import { ProductionStatus, ProgressPanel } from './ProductionProgress';
 import { sourceKindFor } from './source-files';
 import { SourceFileInput } from './SourceFileInput';
 import { AnkiTemplatePreview } from './AnkiTemplatePreview';
@@ -186,7 +187,7 @@ function App() {
         <div className="stats"><Stat icon="layers" label="Produções" value={String(items.length)} caption="Registradas no Estúdio"/><Stat icon="clock" label="Em andamento" value={String(items.filter(j => j.status === 'running' || j.status === 'queued').length)} caption="Em execução ou na fila"/><Stat icon="check" label="Concluídas" value={String(completed.length)} caption="Resultado disponível"/></div>
         <section className="panel production-panel"><div className="panel-heading"><h2>Suas produções</h2><Search value={productionQuery} onChange={setProductionQuery} placeholder="Buscar produção"/></div>
           <div className="table-wrap"><table className="productions-table"><thead><tr><th>Produção</th><th>Material</th><th>Situação</th><th><span className="sr-only">Ações</span></th></tr></thead><tbody>
-          {items.filter(job => matching(job.name)).map(job => <tr key={job.id}><td><strong>{job.name}</strong><small>{languageName(job.language)}</small></td><td data-label="Material">{materialLabels[job.kind]}</td><td data-label="Situação">{statusLabels[job.status]}</td><td><button className="text-button" onClick={() => go('result', job.id)}>Abrir produção</button></td></tr>)}
+          {items.filter(job => matching(job.name)).map(job => <tr key={job.id}><td><strong>{job.name}</strong><small>{languageName(job.language)}</small></td><td data-label="Material">{materialLabels[job.kind]}</td><td data-label="Situação"><ProductionStatus job={job}/></td><td><button className="text-button" onClick={() => go('result', job.id)}>Abrir produção</button></td></tr>)}
           {visibleDrafts.filter(d => matching(d.name)).map(d => <tr key={d.id}><td><strong>{d.name}</strong></td><td data-label="Material">{d.kind}</td><td data-label="Situação">Rascunho</td><td><button className="text-button" onClick={() => { setDraft(d); setPreviewReady(false); go('new'); }}>Editar rascunho</button></td></tr>)}
           </tbody></table></div>
           {![...items, ...visibleDrafts].some(d => matching(d.name)) && <p className="empty">{productionQuery ? 'Nenhuma produção corresponde à busca.' : 'Crie sua primeira produção para acompanhar o andamento aqui.'}</p>}
@@ -243,6 +244,7 @@ function App() {
       {screen === 'result' && <><button className="back-link" onClick={() => go('productions')}><Icon name="back" size={17}/>Produções</button>
         <div className="page-heading"><h1>{activeJob?.name ?? 'Resultado e revisão'}</h1></div>
         {activeJob ? <><section className="panel panel-heading" aria-live="polite"><div><h2>{statusLabels[activeJob.status]}</h2><p>{activeJob.message}</p></div>{activeJob.status === 'failed' && activeJob.jobId && <button className="button secondary" disabled={busy} onClick={repair}>Corrigir e reprocessar</button>}</section>
+        {!!activeJob.progress?.total && (activeJob.canDownload ? <details className="run-summary"><summary>Ver métricas da produção</summary><ProgressPanel job={activeJob} disconnected={false}/></details> : <ProgressPanel job={activeJob} disconnected={!!connectionError}/>)}
         {activeJob.canDownload && <RealProductionResult key={activeJob.id} productionId={activeJob.id}/>}</> : <div className="panel empty"><p>Abra uma produção para acompanhar a execução ou revisar seus cartões.</p><button className="button secondary" onClick={() => go('productions')}>Ver produções</button></div>}</>}
       <footer className="page-footer"><span className="page-footer-brand"><BrandMark/><span className="footer-caption">Estúdio de produção</span></span><span>Estúdio local</span></footer>
       </div>

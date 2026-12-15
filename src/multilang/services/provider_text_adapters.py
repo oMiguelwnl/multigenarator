@@ -25,6 +25,7 @@ from multilang.services.content.definition_policy import (
     definition_prompt_rules,
     validate_definition,
 )
+from multilang.services.generation_progress import metrics
 from multilang.services.sentence_curriculum import curriculum_prompt_lines
 from multilang.services.text_generation import (
     DefinitionConsistencyResult,
@@ -799,7 +800,27 @@ def configured_completion(settings: Settings) -> CompletionFunc:
     if settings.text_generation_transport == "codex":
         from multilang.studio.codex import completion_for
 
-        return completion_for(settings)
+        provider = completion_for(settings)
+    else:
+        provider = _api_completion(settings)
+
+    if metrics is None:
+        return provider
+    counters = metrics
+
+    def observed(**kwargs):
+        counters.requests += 1
+        response = provider(**kwargs)
+        try:
+            counters.usage(_usage_metadata(response).get("total_tokens"), _get(_get(response, "usage"), "cost"))
+        except (TypeError, ValueError, OverflowError):
+            pass
+        return response
+
+    return observed
+
+
+def _api_completion(settings: Settings) -> CompletionFunc:
 
     def completion(**kwargs):
         from multilang.studio.codex import network_allowed

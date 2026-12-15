@@ -9,6 +9,7 @@ from time import monotonic, sleep
 from typing import TypeVar
 
 from multilang.repositories.provider_call_log_repository import ProviderCallLogCreate
+from multilang.services.generation_progress import metrics
 
 T = TypeVar("T")
 
@@ -167,11 +168,15 @@ def retry_provider_call(
         try:
             circuit_breaker.before_call(context, now=monotonic_clock())
         except ProviderCircuitOpenError:
+            if metrics is not None:
+                metrics.blocked += 1
             _log_retry_event(call_logger, context, attempt=1, status="circuit_open", latency_ms=0, error_code="circuit_open")
             raise
     for attempt in range(1, attempts + 1):
         attempt_started = monotonic_clock()
         try:
+            if metrics is not None and context and context.operation in {"audio_word", "audio_sentence"}:
+                metrics.syntheses += 1
             result = operation()
             if context is not None and circuit_breaker is not None:
                 circuit_breaker.record_success(context)

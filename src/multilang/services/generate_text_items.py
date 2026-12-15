@@ -25,6 +25,7 @@ from multilang.domain.text_quality import (
     ValidationStatus,
 )
 from multilang.security.redaction import redact_sensitive_text
+from multilang.services.generation_progress import metrics
 from multilang.services.japanese_analysis import candidate_japanese_reading
 from multilang.services.korean_frequency_ordering import require_candidate_frequency_ordering
 from multilang.services.korean_text_generation import (
@@ -567,6 +568,8 @@ class GenerateTextItemsService:
                 for idx, card in enumerate(_cards):
                     latin_cards_by_index[idx] = card
 
+        if metrics is not None:
+            metrics.publish(total=len(candidates))
         for candidate_index, persisted_candidate in enumerate(candidates):
             candidate_id = getattr(persisted_candidate, "id")
             item_key = getattr(persisted_candidate, "item_key")
@@ -724,6 +727,9 @@ class GenerateTextItemsService:
                 result.review_required_items += 1
             if item_key in missing_item_keys:
                 remaining_missing -= 1
+            if metrics is not None:
+                metrics.repairs += repair_attempt_count
+                metrics.publish(total=len(candidates))
             if progress_callback is not None:
                 progress_callback(
                     GenerateTextProgress(

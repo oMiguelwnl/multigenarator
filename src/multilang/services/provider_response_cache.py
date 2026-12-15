@@ -7,6 +7,8 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
+from multilang.services.generation_progress import metrics
+
 
 @dataclass(frozen=True, slots=True)
 class ProviderCacheKey:
@@ -57,7 +59,11 @@ class ProviderResponseCacheService:
 
     def get(self, key: ProviderCacheKey) -> ProviderCachedResponse | None:
         getter = getattr(self.repository, "get_provider_response", None)
-        return getter(key) if callable(getter) else None
+        cached = getter(key) if callable(getter) else None
+        if metrics is not None:
+            metrics.cache += 1
+            metrics.hits += int(cached is not None)
+        return cached
 
     def put(self, key: ProviderCacheKey, response: dict[str, Any], *, metadata: dict[str, Any] | None = None) -> ProviderCachedResponse:
         record = ProviderCachedResponse(key=key, response=dict(response), metadata=dict(metadata or {}))

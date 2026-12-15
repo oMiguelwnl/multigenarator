@@ -11,11 +11,12 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import RLock
+from time import monotonic
 from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from multilang.domain.jobs import SupportedLanguage
 from multilang.settings import Settings
@@ -84,6 +85,74 @@ class RepairRequest(BaseModel):
     id: UUID
 
 
+class ProductionProgress(BaseModel):
+    """Public counters for the current attempt, without source text or provider data."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+    startedAt: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    repairing: bool = False
+    total: int = 0
+    processed: int = 0
+    accepted: int = 0
+    review: int = 0
+    textSeconds: float = 0
+    imported: int | None = None
+    duplicates: int = 0
+    excluded: int = 0
+    audio: int | None = None
+    failedAudio: int = 0
+    reusedAudio: int = 0
+    perCard: int = 0
+    pairs: int = 0
+    syntheses: int = 0
+    repairs: int = 0
+    blocked: int = 0
+    requests: int = 0
+    tokens: int | None = None
+    cost: float | None = None
+    priced: int = 0
+    cache: int = 0
+    hits: int = 0
+    ram: int | None = None
+    exported: int | None = None
+
+    def observe(self, line: str) -> bool:
+        key, _, value = line.partition("=")
+        if key == "studio_metrics":
+            try:
+                sample = ProductionProgress.model_validate_json(value, strict=True)
+            except ValidationError:
+                return False
+            fields = {"ram", "audio", "perCard", "failedAudio", "reusedAudio", "pairs", "syntheses"}
+            if not self.repairing or sample.audio is None:
+                fields.update({"total", "requests", "tokens", "cost", "priced", "cache", "hits", "repairs", "blocked"})
+            for name in fields & sample.model_fields_set:
+                setattr(self, name, getattr(sample, name))
+            return self.processed == 0 or sample.audio is not None
+        if line.startswith("stage=generate_text "):
+            data = dict(part.split("=", 1) for part in line.split() if "=" in part)
+            try:
+                done, accepted, review, remaining = (
+                    int(data[name]) for name in ("processed_this_run", "accepted_this_run", "review_this_run", "remaining_missing")
+                )
+                elapsed = float(data["elapsed_seconds"])
+            except (ValueError, KeyError):
+                return False
+            if min(done, accepted, review, remaining) < 0 or not 0 <= elapsed < float("inf"):
+                return False
+            self.processed, self.accepted, self.review = done, accepted, review
+            self.textSeconds = elapsed
+            self.total = max(self.total or done + remaining, done)
+            return True
+        counters = {"imported_highlights": "imported", "duplicate_candidates": "duplicates",
+                    "blocked_candidates": "excluded", "planned_cards": "total", "grounded_candidates": "total",
+                    "audio_processed_items": "audio", "audio_reused_items": "reusedAudio",
+                    "failed_audio_items": "failedAudio"}
+        if key in counters and value.isdecimal() and len(value) <= 12:
+            setattr(self, counters[key], int(value))
+        return False
+
+
 class Production(BaseModel):
     id: UUID
     name: str
@@ -97,6 +166,7 @@ class Production(BaseModel):
     updatedAt: datetime
     jobId: UUID | None = None
     canDownload: bool = False
+    progress: ProductionProgress | None = None
 
 
 class _Receipt(Production):
@@ -230,7 +300,7 @@ class ProductionService:
                 if row.status != "failed":
                     raise HTTPException(409, "A situação da produção mudou. Atualize a página.")
                 row.repairIds.append(attempt)
-                self._set(row, status="queued", stage="Fila", message="Aguardando correção.")
+                self._set(row, status="queued", stage="Fila", message="Aguardando correção.", progress=None)
                 self._pool.submit(self._execute, row.model_copy(), None, lease)
                 return row
             except BaseException:
@@ -241,7 +311,7 @@ class ProductionService:
         env = os.environ.copy()
         env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(self.root / "src"), env.get("PYTHONPATH"))))
         env.update(PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1",
-                   MULTILANG_STUDIO_CONNECTIONS_ENABLED="1")
+                   MULTILANG_STUDIO_CONNECTIONS_ENABLED="1", MULTILANG_STUDIO_PROGRESS="1")
         with subprocess.Popen([sys.executable, "-m", "multilang.cli", *args], cwd=self.root,
                               env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                               stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace") as proc:
@@ -261,12 +331,23 @@ class ProductionService:
         with lease:
             try:
                 output.mkdir(parents=True, exist_ok=True)
+                last_save = 0.0
+                if row.kind in GENERIC:
+                    row.progress = ProductionProgress(repairing=req is None)
 
                 def observe(line: str) -> None:
+                    nonlocal last_save
                     if row.jobId is None and line.startswith("job_id="):
                         self._set(row, jobId=UUID(line.removeprefix("job_id=")))
-                    if line.startswith("stage=generate_text ") and row.stage != "Texto e áudio":
-                        self._set(row, stage="Texto e áudio", message="Processando os itens do trabalho.")
+                    if not row.progress or not row.progress.observe(line):
+                        return
+                    audio = row.progress.audio is not None
+                    stage = "Áudio" if audio else "Correção" if req is None else "Texto"
+                    now = monotonic()
+                    if row.stage != stage or now - last_save >= 1:
+                        message = "Preparando gravações." if audio else "Gerando e validando textos."
+                        self._set(row, stage=stage, message=message)
+                        last_save = now
 
                 if req is None:
                     self._set(row, status="running", stage="Correção", message="Corrigindo itens pendentes.")
@@ -319,6 +400,8 @@ class ProductionService:
                         raise ValueError("foundation export unconfirmed")
                 elif self.root / summary.get("artifact_path", "") != package:
                     raise ValueError("unexpected artifact path")
+                if row.progress:
+                    row.progress.exported = int(summary["card_count"])
                 self._set(row, status="completed", stage="Resultado", canDownload=True,
                           message="Pacote Anki disponível para revisão.")
             except Exception:
