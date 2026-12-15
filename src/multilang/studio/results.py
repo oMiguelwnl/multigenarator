@@ -22,9 +22,9 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.background import BackgroundTask
 
-from multilang.domain.exporting import GERMAN_HIGHLIGHT_EXPORT_CARD_FIELD_NAMES
-from multilang.services.exporting.definition_labels import mark_german_labels
-from multilang.services.exporting.presentation import mark_german_target
+from multilang.domain.exporting import HIGHLIGHT_EXPORT_CARD_FIELD_NAMES
+from multilang.services.exporting.definition_labels import mark_highlight_labels
+from multilang.services.exporting.presentation import mark_highlight_target
 
 SOUND = re.compile(r"\[sound:([^\]]+)\]", re.IGNORECASE)
 IMAGE = re.compile(r'<img\b[^>]*\bsrc\s*=\s*["\x27]([^"\x27]+)["\x27][^>]*>', re.I)
@@ -57,7 +57,7 @@ def editable_text(name: str, fields: dict[str, str]) -> bool:
     if name not in TEXT_FIELDS or (name in SENTENCE_FIELDS and SENTENCE_READINGS.intersection(fields)):
         return False
     value = re.sub(r"<br\s*/?>", "", fields[name], flags=re.I)
-    if tuple(fields) == GERMAN_HIGHLIGHT_EXPORT_CARD_FIELD_NAMES:
+    if tuple(fields) == HIGHLIGHT_EXPORT_CARD_FIELD_NAMES:
         if name == "Definition":
             value = re.sub(r'<b class="hl-pos">([^<>]+)</b>', r"\1", value)
         elif name == "Example Sentence":
@@ -240,11 +240,11 @@ class Review:
                     continue
                 audio_refs = SOUND.findall(values[name])
                 values[name] = html.escape(value.strip()).replace("\n", "<br>")
-                if tuple(names) == GERMAN_HIGHLIGHT_EXPORT_CARD_FIELD_NAMES:
+                if tuple(names) == HIGHLIGHT_EXPORT_CARD_FIELD_NAMES:
                     if name == "Definition":
-                        values[name] = mark_german_labels(values[name])
+                        values[name] = mark_highlight_labels(values[name])
                     elif name == "Example Sentence":
-                        values[name] = mark_german_target(values[name], values["Word"])
+                        values[name] = mark_highlight_target(values[name], values["Word"])
                 if name in SENTENCE_FIELDS:
                     if "sentence_audio" in values:
                         values["sentence_audio"] = ""

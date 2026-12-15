@@ -250,7 +250,7 @@ def test_word_list_audio_contract_is_language_aware_for_mandarin() -> None:
         observed[language] = {asset.asset_kind for asset in audio_repository.saved_assets}
 
     assert observed[SupportedLanguage.ZH] == {AudioAssetKind.WORD, AudioAssetKind.SENTENCE}
-    assert observed[SupportedLanguage.EN] == {AudioAssetKind.SENTENCE}
+    assert observed[SupportedLanguage.EN] == {AudioAssetKind.WORD, AudioAssetKind.SENTENCE}
 
 
 def test_generate_audio_items_service_regenerates_mismatched_reusable_word_audio() -> None:
@@ -362,7 +362,7 @@ def test_generate_audio_items_service_tracks_fallback_and_failure_counters() -> 
 
 
 @pytest.mark.parametrize(("language", "expected"), [
-    (SupportedLanguage.EN, [AudioAssetKind.SENTENCE]),
+    (SupportedLanguage.EN, [AudioAssetKind.WORD, AudioAssetKind.SENTENCE]),
     (SupportedLanguage.DE, [AudioAssetKind.WORD, AudioAssetKind.SENTENCE]),
 ])
 def test_generate_audio_items_service_uses_highlight_template_audio(language, expected, tmp_path, monkeypatch):
@@ -516,9 +516,9 @@ def test_stale_audio_is_regenerated(damage: str, missing_only: bool) -> None:
 
     result = service.execute(job_id="job-1", deck_language=SupportedLanguage.EN, missing_only=missing_only)
 
-    assert result.processed_items == 1
+    assert result.processed_items == 2
     assert result.reused_items == 0
-    assert len(synthesis.synthesized) == 1
+    assert [asset.asset_kind for asset in synthesis.synthesized] == [AudioAssetKind.WORD, AudioAssetKind.SENTENCE]
 
 
 def test_reusable_sentence_requires_its_display_text_to_match() -> None:

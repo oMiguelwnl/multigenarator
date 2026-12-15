@@ -78,8 +78,8 @@ def test_fallback_audio_adapter_uses_next_provider_when_primary_synthesis_fails(
     )
 
     assert response.provider is AudioProvider.ELEVENLABS
-    assert response.voice_id is None
-    assert response.locale is None
+    assert response.voice_id == "eleven-voice"
+    assert response.locale == "pl-PL"
     assert response.audio_format is None
     assert response.fallback_used is True
     assert elevenlabs.calls[0]["audio_format"] == "mp3_44100_128"
@@ -99,6 +99,7 @@ def test_fallback_audio_adapter_skips_provider_when_voice_selection_fails(tmp_pa
     )
 
     assert response.provider is AudioProvider.ELEVENLABS
+    assert response.voice_id == selection.voice_id == "eleven-voice"
     assert response.fallback_used is False
 
 

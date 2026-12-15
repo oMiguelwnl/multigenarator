@@ -1,8 +1,19 @@
 # Cards a partir de palavras e expressões
 
 Há duas entradas para esse fluxo: uma lista `.txt` e destaques do Kindle.
-Ambas usam o template `highlight_card`, com `SortIndex`, `Word`, `IPA`,
-`Example Sentence`, `sentence_audio`, `Definition` e `Image` vazio.
+O template comum `highlight_card` usa `SortIndex`, `Word`, `IPA`,
+`Example Sentence`, `sentence_audio`, `Definition`, `Image` vazio e `word_audio`.
+O último campo foi acrescentado sem reordenar os anteriores. O Anki
+apresenta primeiro o áudio da palavra e depois o da frase. Os dois usam
+o mesmo provedor, a mesma voz e a mesma variante regional. Se um provedor
+alternativo trocar a voz de apenas um deles, o sistema rejeita o par.
+Para reexportar uma produção antiga com apenas o áudio da frase, complete
+o áudio da palavra e atualize os dados da exportação antes de empacotar.
+
+O cartão mantém a mesma paleta nos dois lados, sublinha a palavra quando
+há correspondência exata na frase e revela a definição no verso.
+Os destaques japoneses preservam o template específico de leitura.
+
 Cada entrada precisa de correspondência no cache lexical configurado.
 A definição é gerada com as evidências disponíveis, e o exemplo precisa
 corresponder ao sentido escolhido e passar pelas validações de texto.
@@ -15,13 +26,11 @@ reproduzir o tamanho ou a complexidade do trecho destacado. A validação
 aplica o intervalo de 4 a 14; currículos com análise morfológica mantêm
 seus próprios limites e unidades de contagem.
 
-No fluxo geral de highlights e listas manuais, `Definition` segue o mesmo
-padrão textual da frequência:
-`classe gramatical: significado curto`, em uma linha, com um único sentido,
-vocabulário simples e sem repetir a palavra como definição. O rótulo
-gramatical permanece em inglês; o significado fica no idioma estudado.
-Exemplos: `noun: a building where people live` e
-`noun: un edificio donde viven personas`. O fluxo especializado de coreano
+Na exportação, `Definition` começa pela classe gramatical abreviada
+no idioma do cartão, em cinza, seguida pelo significado na mesma linha.
+Por exemplo, `Subst. Ein kurzer Stab mit einer Spitze.` O significado
+deve explicar um único sentido com vocabulário simples. A apresentação
+não altera o texto original armazenado. O fluxo especializado de coreano
 mantém sua política própria de explicações em português.
 As listas manuais de mandarim também mantêm sua política específica de
 idioma para definições.
@@ -76,7 +85,7 @@ Também são aceitos exports HTML com `noteText`. Títulos e metadados do arquiv
 de clippings não entram no vocabulário. No modo de vocabulário, o destaque
 identifica a entrada; ele não é enviado como contexto de leitura para a frase.
 A tradução de frase é dispensada nesse perfil de highlights, pois não faz
-parte do card nem da sua validação. O áudio continua sendo o da frase.
+parte do card nem da sua validação. O cartão inclui os dois áudios.
 
 A opção funciona também com `generate --webdav-remote-path` e
 `fetch-webdav-highlights`. Informe o mesmo `--highlight-input vocabulary`

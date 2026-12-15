@@ -1,207 +1,107 @@
-# Multilang Highlight Card Template
-
-Dedicated Anki note type template for Kindle highlight vocabulary cards.
-
-- **Source type:** `kindle-highlights`
-- **Note type:** `Multilang::Highlight Card`
-- **Fields:** `SortIndex, Word, IPA, Example Sentence, sentence_audio, Definition, Image`
-- **Translation:** intentionally omitted for highlight decks
-
----
+# Reading highlights and personal word lists
 
 ## Front Template
 
 ```html
-<div class="card">
-  <div class="word">{{Word}}</div>
-
-  {{#IPA}}
-  <div class="ipa">{{IPA}}</div>
-  {{/IPA}}
-
-  <hr class="divider">
-
-  <div class="audio-controls" aria-label="Audio controls">
-    {{#sentence_audio}}<span>{{sentence_audio}}</span>{{/sentence_audio}}
+<div lang="en" class="highlight-card">
+  <div class="hl-word">{{Word}}</div>
+  {{#IPA}}<div class="hl-ipa">{{IPA}}</div>{{/IPA}}
+  <div class="hl-audio">
+    {{#word_audio}}<span class="hl-word-play" title="Word">{{word_audio}}</span>{{/word_audio}}
+    {{#sentence_audio}}<span class="hl-sentence-play" title="Sentence">{{sentence_audio}}</span>{{/sentence_audio}}
   </div>
-
-  <div class="example">{{Example Sentence}}</div>
+  <div class="hl-example">{{Example Sentence}}</div>
 </div>
 ```
-
----
 
 ## Back Template
 
 ```html
-<div class="back-card">
+<div lang="en" class="highlight-card hl-back">
   {{FrontSide}}
-
-  <hr id="answer" class="answer-divider">
-
-  <div class="meaning">{{Definition}}</div>
-
-  {{#Image}}
-  <div class="image-container">{{Image}}</div>
-  {{/Image}}
+  <hr id="answer">
+  <div class="hl-meaning">{{Definition}}</div>
+  {{#Image}}<div class="hl-image">{{Image}}</div>{{/Image}}
 </div>
 ```
-
----
 
 ## Styling (CSS)
 
 ```css
-* {
-  box-sizing: border-box;
-}
-
-body {
+body.card, body {
+  background: #0d1113;
   margin: 0;
+  padding: 16px;
   overflow-x: hidden;
   overflow-y: auto;
-  overflow-wrap: anywhere;
-  background: transparent;
 }
-
-.card,
-.back-card {
-  text-align: center;
-  color: #e0e0e0;
-  background: #121212;
-  padding: 18px 12px 20px;
-  border-radius: 15px;
-  border: 1px solid #242424;
-  width: min(100%, 480px);
-  font-family: Georgia, "Times New Roman", serif;
-  margin: 0 auto;
+.highlight-card {
+  --accent: #6ac77b;
   box-sizing: border-box;
-  overflow-x: hidden;
-  overflow-y: auto;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.32);
-}
-
-.back-card > .card {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  padding: 0;
   width: 100%;
+  max-width: 538px;
+  margin: 0 auto;
+  padding: 32px clamp(16px, 6vw, 38px) 35px;
+  color: #f2f4f7;
+  background: #191d23;
+  border: 1px solid #343b45;
+  border-radius: 20px;
+  box-shadow: 0 14px 38px #0003;
+  text-align: center;
+  font: 21px/1.5 Georgia, serif;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.hl-back .highlight-card {
+  padding: 0;
+  border: 0;
   box-shadow: none;
 }
-
-.word {
-  font-size: 35px;
-  font-weight: bold;
-  color: #4CAF50;
-  margin: 10px 0;
-  text-shadow: 0 0 8px rgba(76, 175, 80, 0.3);
-  line-height: 1.2;
-}
-
-.ipa {
-  font-size: 20px;
-  color: #aaa;
-  font-family: Georgia, "Times New Roman", serif;
-  margin-bottom: 8px;
-}
-
-.example {
-  font-size: 20px;
-  color: #00BCD4;
-  font-style: italic;
-  line-height: 1.5;
-  margin: 15px 0;
-  padding: 0 15px;
-}
-
-.meaning {
-  font-size: 20px;
-  color: #FF5252;
-  line-height: 1.6;
-  margin: 20px 0;
-  text-align: center;
-  padding: 0 15px;
-}
-
-.audio-controls {
-  margin: 20px 0 18px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 12px;
-}
-
-.audio-controls span {
-  display: inline-flex;
-  line-height: 0;
-}
-
-.audio-controls .replay-button {
+.hl-word { color: var(--accent); font-size: 44px; font-weight: bold; line-height: 1.12; }
+.hl-ipa { font: 18px/1.45 "Segoe UI", sans-serif; color: #aab1bc; margin-top: 6px; }
+.hl-audio { display: flex; justify-content: center; gap: 12px; margin: 20px 0 23px; }
+.hl-audio span { display: flex; }
+.hl-audio .replay-button {
+  position: relative;
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #1f2a24 !important;
-  background-color: #1f2a24 !important;
-  border: 2px solid rgba(76, 175, 80, 0.42);
-  color: #4CAF50 !important;
-  font-size: 0;
-  line-height: 0;
-  width: 40px;
-  height: 40px;
-  padding: 0;
+  gap: 7px;
   margin: 0;
-  border-radius: 50%;
-  cursor: pointer;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-  -webkit-appearance: none;
-  appearance: none;
+  padding: 0;
+  min-width: 80px;
+  height: 32px;
+  border: 1px solid #3a6247;
+  border-radius: 30px;
+  background: #202e26 !important;
+  background-color: #202e26 !important;
+  color: #b9e9bf;
+  text-decoration: none;
+  font: 600 13px "Segoe UI", sans-serif;
 }
-
-.audio-controls .replay-button svg {
-  display: none;
-}
-
-.audio-controls .replay-button::before {
+.hl-audio .replay-button svg { display: none; }
+.hl-audio .replay-button::before {
   content: "";
-  display: block;
-  width: 0;
-  height: 0;
-  border-top: 10px solid transparent;
-  border-bottom: 10px solid transparent;
-  border-left: 15px solid #4CAF50 !important;
-  margin-left: 4px;
+  border: 5px solid transparent;
+  border-left: 8px solid #74d389;
+  border-right: none;
 }
-
-.image-container img {
-  max-width: 100%;
-  max-height: 280px;
-  border-radius: 12px;
-  border: 1px solid #333;
-  box-shadow: 0 3px 10px rgba(0,0,0,0.2);
-  margin: 15px 0;
-}
-
-.divider {
-  border: none;
-  height: 1px;
-  background: linear-gradient(to right, transparent, #333, transparent);
-  margin: 20px 10% 22px;
-}
-
-.answer-divider {
-  border: none;
-  height: 2px;
-  background: linear-gradient(to right, transparent, #4CAF50, transparent);
-  margin: 25px 10%;
+.hl-word-play .replay-button::after { content: "Word"; }
+.hl-sentence-play .replay-button::after { content: "Sentence"; }
+.hl-audio .replay-button:is(:hover, :focus-visible) { background: #2d4936 !important; border-color: #70bb83; }
+.hl-example { font-size: 23px; color: #b8c7d9; font-style: italic; }
+.hl-target { text-decoration: underline 2px var(--accent); text-underline-offset: 4px; text-decoration-skip-ink: none; }
+.hl-back #answer { border: 0; height: 1px; background: #353d48; margin: 25px 5% 21px; }
+.hl-meaning { font-size: 19px; line-height: 1.55; }
+.hl-pos { font-size: 17px; color: #bcbec4; font-weight: bold; }
+.hl-image img { max-width: 100%; max-height: 280px; border-radius: 12px; margin-top: 15px; }
+@media (max-width: 460px) {
+  .highlight-card { font-size: 18px; padding-block: 24px; }
+  .hl-word { font-size: 38px; }
+  .hl-ipa { font-size: 17px; }
+  .hl-example { font-size: 20px; }
+  .hl-meaning { font-size: 17px; }
+  .hl-pos { font-size: 15px; }
 }
 ```
-
----
-
-## Notes
-
-- The front contains only prompt-side highlight fields: word, optional IPA, audio controls, and example sentence.
-- The back wraps `{{FrontSide}}` and `Definition` in one `.back-card` shell so the background and border surround both sides without nesting a second `.card` border.
-- The `Image` field renders below `Definition` only when populated so blank image exports do not create placeholders.
-- `Translation` is not referenced because highlight decks use the dedicated `Multilang::Highlight Card` contract.

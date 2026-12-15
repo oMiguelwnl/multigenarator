@@ -24,6 +24,7 @@ from multilang.services.anki_id_registry import (
     AnkiIdKind,
     assert_anki_id_registry_clean,
     frequency_level_deck_id,
+    localized_highlight_model_id,
     registry_id,
 )
 from multilang.services.card_template_loader import load_card_template
@@ -110,6 +111,10 @@ def build_multilang_model(
     if language == SupportedLanguage.DE and source_type == "kindle-highlights":
         model_id = registry_id(family="german_highlight", role="model", kind=AnkiIdKind.MODEL)
         note_type_name = "Multilang::German Highlights v2"
+    elif template.source_template_name == "highlight_card" and language not in (None, SupportedLanguage.EN, SupportedLanguage.KO):
+        code = SupportedLanguage(language).value
+        model_id = localized_highlight_model_id(language=code, source_type=profile.source_type)
+        note_type_name = f"{note_type_name}::{code}"
     if language == SupportedLanguage.KO and source_type in _KOREAN_SOURCE_FAMILIES:
         model_id, _, note_type_name = _KOREAN_SOURCE_FAMILIES[source_type]
     if language == SupportedLanguage.JA and source_type == "kindle-highlights":

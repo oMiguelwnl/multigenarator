@@ -186,16 +186,16 @@ def test_highlight_and_manual_models_remain_isolated_from_normal_contract_change
     assert [field["name"] for field in manual_model.fields] == list(MANUAL_EXPORT_CARD_FIELD_NAMES)
     assert "Translation" not in [field["name"] for field in highlight_model.fields]
     assert "Translation" not in [field["name"] for field in manual_model.fields]
-    assert "word_audio" not in [field["name"] for field in highlight_model.fields]
-    assert "word_audio" not in [field["name"] for field in manual_model.fields]
+    assert "word_audio" in [field["name"] for field in highlight_model.fields]
+    assert "word_audio" in [field["name"] for field in manual_model.fields]
     assert "{{Word}}" in highlight_markup
     assert "{{Word}}" in manual_markup
-    assert 'class="card"' in highlight_markup
-    assert 'class="card"' in manual_markup
-    assert 'class="meaning"' in highlight_markup
-    assert 'class="meaning"' in manual_markup
-    assert ".audio-controls" in highlight_model.css
-    assert ".audio-controls" in manual_model.css
+    assert 'class="highlight-card"' in highlight_markup
+    assert 'class="highlight-card"' in manual_markup
+    assert 'class="hl-meaning"' in highlight_markup
+    assert 'class="hl-meaning"' in manual_markup
+    assert ".hl-audio" in highlight_model.css
+    assert ".hl-audio" in manual_model.css
     assert "{{word}}" not in highlight_markup + manual_markup
     assert "{{Front of Card}}" not in highlight_markup + manual_markup
 

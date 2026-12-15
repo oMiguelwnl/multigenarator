@@ -75,9 +75,9 @@ HIGHLIGHT_EXPORT_CARD_FIELD_NAMES = (
     "sentence_audio",
     "Definition",
     "Image",
+    "word_audio",
 )
 MANUAL_EXPORT_CARD_FIELD_NAMES = HIGHLIGHT_EXPORT_CARD_FIELD_NAMES
-GERMAN_HIGHLIGHT_EXPORT_CARD_FIELD_NAMES = (*HIGHLIGHT_EXPORT_CARD_FIELD_NAMES, "word_audio")
 EXPORT_CARD_FIELD_NAMES = FREQUENCY_EXPORT_CARD_FIELD_NAMES
 
 
@@ -291,8 +291,6 @@ def export_field_names_for_language_and_source(
         return JAPANESE_EXPORT_CARD_FIELD_NAMES
     if language_value == SupportedLanguage.JA.value and normalized_source_type == "kindle-highlights":
         return JAPANESE_HIGHLIGHT_EXPORT_CARD_FIELD_NAMES
-    if language_value == SupportedLanguage.DE.value and normalized_source_type == "kindle-highlights":
-        return GERMAN_HIGHLIGHT_EXPORT_CARD_FIELD_NAMES
     return export_field_names_for_source_type(normalized_source_type)
 
 

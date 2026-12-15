@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
+from support.text import use_mechanical_text_validation
 from typer.testing import CliRunner
 
 from multilang.cli import create_app
@@ -54,6 +55,7 @@ def test_frequency_existing_mode_still_generates_audio_exports_and_uses_default_
     tmp_path: Path,
     monkeypatch,
 ) -> None:
+    use_mechanical_text_validation(monkeypatch)
     _frequency_e2e.test_frequency_sample_generates_audio_and_exports_all_formats(tmp_path, monkeypatch)
     _frequency_e2e.test_frequency_production_contract_remains_three_levels_of_one_thousand()
 
@@ -67,6 +69,7 @@ def test_custom_word_list_existing_mode_generates_audio_exports_with_highlight_t
     tmp_path: Path,
     monkeypatch,
 ) -> None:
+    use_mechanical_text_validation(monkeypatch)
     _custom_e2e.test_custom_word_list_generates_audio_and_exports_all_formats(tmp_path, monkeypatch)
 
     assert MANUAL_NOTE_TYPE_NAME == "Multilang::Manual Card"
@@ -92,8 +95,8 @@ def test_cli_accepts_public_highlights_but_rejects_internal_kindle_highlights() 
     assert public_result.exit_code == 0
 
 
-def test_highlight_generation_audio_qa_evidence_is_source_aware_and_private_safe(tmp_path: Path) -> None:
-    _highlight_flow.test_highlight_generation_audio_and_card_flow()
+def test_highlight_generation_audio_qa_evidence_is_source_aware_and_private_safe(tmp_path: Path, monkeypatch) -> None:
+    _highlight_flow.test_highlight_generation_audio_and_card_flow(tmp_path, monkeypatch)
 
     text_review_tests = _load_test_module(Path(__file__).parents[1] / "services" / "test_text_review.py", "test_text_review_helpers")
 

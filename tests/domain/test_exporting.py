@@ -113,6 +113,7 @@ def test_highlight_export_field_names_omit_translation_and_use_highlight_aliases
         "sentence_audio",
         "Definition",
         "Image",
+        "word_audio",
     )
     assert "Translation" not in HIGHLIGHT_EXPORT_CARD_FIELD_NAMES
     assert "word" not in HIGHLIGHT_EXPORT_CARD_FIELD_NAMES

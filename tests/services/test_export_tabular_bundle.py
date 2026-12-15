@@ -284,10 +284,11 @@ def test_write_export_tabular_bundle_uses_highlight_fields_for_manual_word_lists
         "1",
         "мир",
         "/мир/",
-        "Пример, мир<br>в строке два",
+        'Пример, <u class="hl-target">мир</u><br>в строке два',
         "[sound:мир-sentence.mp3]",
         "значение",
         "",
+        "[sound:мир.mp3]",
     ]
     assert content.splitlines()[2] == "#notetype:Multilang::Manual Card"
 
@@ -320,7 +321,7 @@ def test_write_highlight_tsv_uses_strict_anki_headers(tmp_path: Path) -> None:
     ]
     assert lines[4] == (
         "#columns:SortIndex\tWord\tIPA\tExample Sentence\t"
-        "sentence_audio\tDefinition\tImage"
+        "sentence_audio\tDefinition\tImage\tword_audio"
     )
 
 
@@ -376,10 +377,11 @@ def test_write_highlight_rows_serialize_safe_fields_and_blank_image(tmp_path: Pa
             "2",
             "ponte",
             "/ponte/",
-            "Пример, ponte<br>в строке два",
+            'Пример, <u class="hl-target">ponte</u><br>в строке два',
             "[sound:ponte-sentence.mp3]",
             "bridge definition",
             "",
+            "[sound:ponte.mp3]",
         ]
     ]
 

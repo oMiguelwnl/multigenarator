@@ -39,7 +39,7 @@ def test_japanese_highlights_reject_missing_readings_and_keep_guid_stable():
 
 def test_non_japanese_highlight_fields_are_unchanged():
     assert ExportCardRow.field_names(language="en", source_type="kindle-highlights") == (
-        "SortIndex", "Word", "IPA", "Example Sentence", "sentence_audio", "Definition", "Image")
+        "SortIndex", "Word", "IPA", "Example Sentence", "sentence_audio", "Definition", "Image", "word_audio")
 
 
 def test_japanese_highlight_apkg_and_tsv_have_identical_fields(tmp_path):

@@ -770,8 +770,8 @@ def test_dark_templates_reset_audio_button_background() -> None:
         "japanese_kana_card": (build_kana_model().css, ".replay-button", "transparent !important"),
         "highlight_card": (
             load_card_template(source_type="kindle-highlights").css,
-            ".audio-controls .replay-button",
-            "#1f2a24 !important",
+            ".hl-audio .replay-button",
+            "#202e26 !important",
         ),
     }
 
@@ -850,12 +850,12 @@ def test_project_highlight_template_front_contains_prompt_side_content_only() ->
     template = load_card_template(source_type="kindle-highlights")
 
     assert "{{Word}}" in template.front
-    assert 'class="word"' in template.front
+    assert 'class="hl-word"' in template.front
     assert "{{#IPA}}" in template.front
-    assert 'class="ipa"' in template.front
+    assert 'class="hl-ipa"' in template.front
     assert "{{IPA}}" in template.front
     assert "{{/IPA}}" in template.front
-    assert "{{word_audio}}" not in template.front
+    assert template.front.index("{{word_audio}}") < template.front.index("{{sentence_audio}}")
     assert "{{Example Sentence}}" in template.front
     assert "{{sentence_audio}}" in template.front
     assert "{{Image}}" not in template.front
@@ -883,8 +883,8 @@ def test_project_highlight_template_back_reuses_frontside_and_reveals_definition
 def test_project_highlight_template_definition_is_revealed_as_meaning() -> None:
     template = load_card_template(source_type="kindle-highlights")
 
-    assert '<div class="back-card">' in template.back
-    assert '<div class="meaning">{{Definition}}</div>' in template.back
+    assert 'class="highlight-card hl-back"' in template.back
+    assert '<div class="hl-meaning">{{Definition}}</div>' in template.back
     assert "source.innerHTML" not in template.back
     assert "item.innerHTML" not in template.back
 
@@ -893,21 +893,15 @@ def test_project_highlight_template_css_is_centered_responsive_and_scroll_safe()
     template = load_card_template(source_type="kindle-highlights")
     css = template.css
 
-    assert ".card" in css
-    assert ".back-card" in css
-    assert ".back-card > .card" in css
-    assert ".word" in css
-    assert ".ipa" in css
-    assert ".example" in css
-    assert ".meaning" in css
-    assert ".audio-controls" in css
-    assert ".replay-button" in css
-    assert ".image-container" in css
-    assert ".divider" in css
-    assert ".answer-divider" in css
-    assert "#4CAF50" in css
-    assert "#00BCD4" in css
-    assert "#FF5252" in css
+    assert ".hl-back .highlight-card" in css
+    for selector in (".hl-word", ".hl-ipa", ".hl-example", ".hl-meaning", ".hl-audio",
+                     ".replay-button", ".hl-image", "#answer", ".hl-target"):
+        assert selector in css
+    assert "text-decoration: underline 2px var(--accent)" in css
+    assert ".hl-pos { font-size: 17px; color: #bcbec4" in css
+    mobile = css.split("@media (max-width: 460px)")[1]
+    for selector, size in ((".hl-example", 20), (".hl-meaning", 17), (".hl-pos", 15)):
+        assert f"{selector} {{ font-size: {size}px;" in mobile
     assert "width: min(" in css or "width: 100%" in css
     assert "margin: 0 auto" in css
     assert "overflow-y: auto" in css

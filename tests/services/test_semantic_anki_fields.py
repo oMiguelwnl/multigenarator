@@ -345,7 +345,8 @@ def test_personal_models_keep_exact_source_fields_and_all_content(tmp_path, inve
     fields = dict(zip(names, values, strict=True))
     assert fields["Word"] == "be"
     assert "Translated context." in fields["Definition"]
-    assert f"[sound:{card.note_guid}-word.mp3]" in fields["Definition"]
+    assert "[sound:" not in fields["Definition"]
+    assert fields["word_audio"] == f"[sound:{card.note_guid}-word.mp3]"
 
 
 @pytest.mark.parametrize(
@@ -387,7 +388,7 @@ def test_family_topology_remains_explicitly_field_incompatible(tmp_path):
 
 
 @pytest.mark.parametrize('inventory', ['custom', 'highlight'])
-def test_reverse_rejects_source_fields_that_expose_answer_audio(tmp_path, inventory):
+def test_reverse_keeps_answer_audio_off_the_prompt(tmp_path, inventory):
     head = family(inventory=inventory)[0]
     data = head.model_dump()
     data.update(role='reverse', prerequisite_card_id=head.card_id, content=None)
@@ -395,10 +396,14 @@ def test_reverse_rejects_source_fields_that_expose_answer_audio(tmp_path, invent
     content = head.content.model_dump()
     content['request']['card_id'] = card.card_id
     card = add_audio(SemanticCard.model_validate(card.model_dump() | {'content': content}), tmp_path)
-    with pytest.raises(ValueError, match='reverse role requires a source contract with word_audio'):
-        export_semantic_anki(cards=(head, card), output_path=tmp_path/'reverse.apkg',
-                             model='B', prototype=True)
-    assert not (tmp_path/'reverse.apkg').exists()
+    path = tmp_path / "reverse.apkg"
+    export_semantic_anki(cards=(head, card), output_path=path, model="B", prototype=True)
+    model, values = inspect_package(path, tmp_path)[card.note_guid]
+    fields = dict(zip((field["name"] for field in model["flds"]), values, strict=True))
+    assert model["tmpls"][0]["qfmt"] == "{{Definition}}"
+    assert "[sound:" not in fields["Definition"]
+    assert "{{word_audio}}" in model["tmpls"][0]["afmt"]
+    assert fields["word_audio"] == f"[sound:{card.note_guid}-word.mp3]"
 
 
 def test_cloze_keeps_fields_and_marks_only_verified_span(tmp_path):

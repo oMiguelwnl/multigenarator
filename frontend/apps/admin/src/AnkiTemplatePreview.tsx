@@ -23,7 +23,9 @@ export function AnkiTemplatePreview({ deckType, language, card }: Props) {
   const srcDoc = useMemo(() => {
     if (!template) return '';
     const fields = buildPreviewFields(template.fields, card);
-    if (!card && deckType === 'Destaques de leitura') {
+    const isHighlight = deckType === 'Destaques de leitura' ||
+      (deckType === 'Lista personalizada' && template.fields.includes('IPA'));
+    if (!card && isHighlight) {
       Object.assign(fields, manifest.highlightExamples?.[LANGUAGE_CODES[language]]);
     }
     return renderAnkiPreviewDocument(template, fields, side);

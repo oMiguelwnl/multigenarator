@@ -62,6 +62,17 @@ ANKI_ID_REGISTRY: tuple[AnkiIdRegistration, ...] = (
     AnkiIdRegistration("japanese_frequency", "deck", AnkiIdKind.DECK, 1_762_800_702),
     AnkiIdRegistration("japanese_highlight", "model", AnkiIdKind.MODEL, 1_762_800_703),
     AnkiIdRegistration("german_highlight", "model", AnkiIdKind.MODEL, 1_762_800_704),
+    # Anki shares templates by model ID. Keep language slots stable and append only.
+    *(
+        AnkiIdRegistration("localized_highlight", f"{language}:{source}", AnkiIdKind.MODEL,
+                           1_762_804_000 + slot * 10 + offset, reserved=True)
+        for slot, language in enumerate((
+            "pt", "es", "fr", "de", "el", "it", "pl", "tr", "ro", "ru",
+            "nl", "da", "nb", "sv", "fi", "hu", "cs", "hr", "ja", "zh",
+        ))
+        for offset, source in enumerate(("word-list", "kindle-highlights"))
+        if (language, source) not in {("de", "kindle-highlights"), ("ja", "kindle-highlights"), ("zh", "word-list")}
+    ),
     *(
         AnkiIdRegistration("native_german_highlight_v2", role, AnkiIdKind.MODEL,
                            1_762_803_300 + index, reserved=True)
@@ -223,6 +234,15 @@ def frequency_level_deck_id(language: str, level: int) -> int:
         if entry.family == "frequency_levels" and entry.kind is AnkiIdKind.DECK and entry.role == role:
             return entry.value
     raise ValueError("unregistered frequency language or level")
+
+
+def localized_highlight_model_id(*, language: str, source_type: str) -> int:
+    """Resolve the exact template language without changing another deck on import."""
+    key = f"{language}:{source_type}"
+    for entry in ANKI_ID_REGISTRY:
+        if entry.family == "localized_highlight" and entry.kind is AnkiIdKind.MODEL and entry.role == key:
+            return entry.value
+    raise ValueError("unregistered localized highlight model")
 
 
 def native_anki_model_id(*, language: str, source_type: str, role: str) -> int:

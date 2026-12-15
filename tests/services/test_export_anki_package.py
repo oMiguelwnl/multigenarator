@@ -321,13 +321,14 @@ def test_build_manual_word_list_model_uses_highlight_template_contract() -> None
         "sentence_audio",
         "Definition",
         "Image",
+        "word_audio",
     ]
     assert "{{Translation}}" not in model.templates[0]["qfmt"] + model.templates[0]["afmt"]
     assert "{{Image}}" not in model.templates[0]["qfmt"]
     assert "{{Image}}" in model.templates[0]["afmt"]
     assert model.templates[0]["afmt"].index("{{Definition}}") < model.templates[0]["afmt"].index("{{Image}}")
-    assert 'class="card"' in model.templates[0]["qfmt"]
-    assert 'class="meaning"' in model.templates[0]["afmt"]
+    assert 'class="highlight-card"' in model.templates[0]["qfmt"]
+    assert 'class="hl-meaning"' in model.templates[0]["afmt"]
 
 
 def test_build_highlight_model_uses_dedicated_identity_and_fields() -> None:
@@ -343,6 +344,7 @@ def test_build_highlight_model_uses_dedicated_identity_and_fields() -> None:
         "sentence_audio",
         "Definition",
         "Image",
+        "word_audio",
     ]
     template_markup = model.templates[0]["qfmt"] + model.templates[0]["afmt"]
     assert "{{Word}}" in model.templates[0]["qfmt"]
@@ -352,9 +354,9 @@ def test_build_highlight_model_uses_dedicated_identity_and_fields() -> None:
     assert "{{Image}}" not in model.templates[0]["qfmt"]
     assert "{{Image}}" in model.templates[0]["afmt"]
     assert model.templates[0]["afmt"].index("{{Definition}}") < model.templates[0]["afmt"].index("{{Image}}")
-    assert 'class="card"' in model.templates[0]["qfmt"]
-    assert 'class="meaning"' in model.templates[0]["afmt"]
-    assert ".audio-controls" in model.css
+    assert 'class="highlight-card"' in model.templates[0]["qfmt"]
+    assert 'class="hl-meaning"' in model.templates[0]["afmt"]
+    assert ".hl-audio" in model.css
 
 
 def test_build_highlight_model_rejects_malformed_template_before_model_return(
@@ -831,9 +833,23 @@ def test_highlight_definition_uses_short_card_language_label(language, raw, expe
     assert row.definitions == raw
 
 
-def test_german_highlight_has_two_ordered_recordings_and_only_marks_whole_words():
+@pytest.mark.parametrize("source_type", ["kindle-highlights", "word-list"])
+def test_localized_highlights_do_not_share_a_model_across_languages(source_type):
+    models = [build_multilang_model(source_type=source_type, language=language)
+              for language in (SupportedLanguage.DE, SupportedLanguage.FR, SupportedLanguage.EN)]
+    assert len({model.model_id for model in models}) == len(models)
+    for model, labels in zip(models, [("Wort", "Satz"), ("Mot", "Phrase"), ("Word", "Sentence")], strict=True):
+        front = model.templates[0]["qfmt"]
+        assert front.index("{{word_audio}}") < front.index("{{sentence_audio}}")
+        for label in labels:
+            assert f'title="{label}"' in front
+            assert f'content: "{label}"' in model.css
+
+
+@pytest.mark.parametrize("source_type", ["kindle-highlights", "word-list"])
+def test_german_highlight_has_two_ordered_recordings_and_only_marks_whole_words(source_type):
     row = make_row(item_key="Pflock", language=SupportedLanguage.DE, sort_index=1,
-                   source_type="kindle-highlights", example_sentence="Holzpflock und Pflock.").model_copy(
+                   source_type=source_type, example_sentence="Holzpflock und Pflock.").model_copy(
                        update={"definitions": "noun: ein kurzer Stab."})
     note = build_multilang_note(row)
     fields = dict(zip((field["name"] for field in note.model.fields), note.fields, strict=True))
@@ -849,26 +865,27 @@ def test_german_highlight_has_two_ordered_recordings_and_only_marks_whole_words(
 def test_export_highlight_anki_package_uses_highlight_model_and_bundles_media(
     tmp_path: Path,
 ) -> None:
+    word_media = write_media_file(tmp_path / "audio" / "run-word.mp3")
     sentence_media = write_media_file(tmp_path / "audio" / "run-sentence.mp3")
     row = make_row(item_key="run", sort_index=1, source_type="kindle-highlights")
     output_path = tmp_path / "highlight.apkg"
 
     result = export_anki_package(
         rows=[row],
-        media_index={row.sentence_audio: sentence_media},
+        media_index={row.word_audio: word_media, row.sentence_audio: sentence_media},
         output_path=output_path,
         deck_name="English::Highlights",
     )
 
     assert result.output_path == output_path
     assert result.card_count == 1
-    assert result.media_files == [sentence_media]
+    assert result.media_files == [word_media, sentence_media]
     with zipfile.ZipFile(output_path) as archive:
         names = archive.namelist()
         assert "collection.anki2" in names
         assert "media" in names
         media_manifest = json.loads(archive.read("media").decode("utf-8"))
-        assert sorted(media_manifest.values()) == ["run-sentence.mp3"]
+        assert sorted(media_manifest.values()) == ["run-sentence.mp3", "run-word.mp3"]
         collection_path = tmp_path / "collection.anki2"
         collection_path.write_bytes(archive.read("collection.anki2"))
     with sqlite3.connect(collection_path) as connection:
@@ -883,6 +900,7 @@ def test_export_highlight_anki_package_uses_highlight_model_and_bundles_media(
         "sentence_audio",
         "Definition",
         "Image",
+        "word_audio",
     ]
 
 
@@ -942,6 +960,7 @@ def test_export_highlight_package_rejects_broken_media_before_writing(
         sound_tag: write_media_file(tmp_path / "audio" / basename)
         for sound_tag, basename in media_paths.items()
     }
+    media_index[row.word_audio] = write_media_file(tmp_path / "audio" / "run-word.mp3")
     output_path = tmp_path / "broken-highlight.apkg"
 
     with pytest.raises(ExportAnkiPackageError, match=error):

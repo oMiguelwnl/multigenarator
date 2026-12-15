@@ -38,6 +38,7 @@ from multilang.services.anki_id_registry import assert_anki_id_registry_clean
 from multilang.services.assemble_export_cards import AssembleExportCardsService
 from multilang.services.audio.media_validation import inspect_local_mp3
 from multilang.services.audio_integrity import (
+    assert_same_voice,
     assert_sentence_audio_matches_sentence,
     assert_word_audio_matches_word,
 )
@@ -784,6 +785,8 @@ class RuntimeGenerateService(IngestLexicalItemsService):
                 )
                 if sentence_asset is None:
                     raise ValueError(f"missing required sentence audio for item {row.identity.item_key}")
+                if "word_audio" in field_names:
+                    assert_same_voice(word_asset.provenance, sentence_asset.provenance)
                 assert_sentence_audio_matches_sentence(
                     sentence_asset, unescape(row.example_sentence), item_key=row.identity.item_key,
                 )
@@ -1233,7 +1236,7 @@ def _note_type_name_for_rows(rows: list[object]) -> str:
     # even in dynamic flows (non frozen). This keeps Latin card style.
     # If using legacy latin-mvp source, it already maps to it.
     deck_language = getattr(rows[0].identity, 'language', None) if rows else None
-    if deck_language == SupportedLanguage.KO or (deck_language == SupportedLanguage.DE and source_type == "kindle-highlights"):
+    if deck_language == SupportedLanguage.KO or source_type in {"word-list", "kindle-highlights"}:
         from multilang.services.export_anki_package import build_multilang_model
 
         return build_multilang_model(source_type=source_type, language=deck_language).name

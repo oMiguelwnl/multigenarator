@@ -181,7 +181,36 @@ class ExportRepo:
         return record
 
 
-def test_highlight_generation_audio_and_card_flow() -> None:
+@pytest.mark.parametrize("repair", [False, True])
+def test_voice_change_does_not_save_mixed_audio(tmp_path, monkeypatch, repair):
+    monkeypatch.chdir(tmp_path)
+    audio = AudioRepo()
+    if repair:
+        audio.upsert_audio_asset(make_asset(asset_kind=AudioAssetKind.WORD, status=AudioSynthesisStatus.SYNTHESIZED))
+    previous = audio.assets.copy()
+    synthesis = AudioSynthesis()
+    synthesize = synthesis.synthesize_prepared_asset
+
+    def mixed_voice(asset):
+        result = synthesize(asset)
+        if asset.asset_kind == AudioAssetKind.SENTENCE:
+            result.provenance.voice_id = "en-US-GuyNeural"
+        return result
+
+    monkeypatch.setattr(synthesis, "synthesize_prepared_asset", mixed_voice)
+    service = GenerateAudioItemsService(
+        job_repository=JobRepo(), lexical_repository=LexicalRepo(make_candidate()),
+        text_repository=TextRepo(make_text_record()), audio_repository=audio,
+        audio_synthesis_service=synthesis,
+    )
+    with pytest.raises(ValueError, match="same provider, voice and locale"):
+        service.execute(job_id="job-highlight", deck_language=SupportedLanguage.EN, missing_only=repair)
+    assert audio.assets == previous
+    assert len(synthesis.synthesized) == (1 if repair else 2)
+
+
+def test_highlight_generation_audio_and_card_flow(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
     text_record = make_text_record()
     candidate = make_candidate()
     text_repo = TextRepo(text_record)
@@ -208,13 +237,31 @@ def test_highlight_generation_audio_and_card_flow() -> None:
 
     row = card_result.cards[0]
     mapping = row.ordered_field_mapping()
-    assert audio_result.processed_items == 1
-    assert {asset.asset_kind for asset in audio_repo.assets.values()} == {AudioAssetKind.SENTENCE}
+    assert audio_result.processed_items == 2
+    assert [a.asset_kind for a in audio_service.synthesized] == [AudioAssetKind.WORD, AudioAssetKind.SENTENCE]
     assert row.identity.source_type == "kindle-highlights"
     assert row.word == "wash"
     assert row.translation == ""
     assert mapping["Image"] == ""
     assert "Translation" not in mapping
-    assert row.word_audio == ""
-    assert "word_audio" not in mapping
+    assert mapping["word_audio"] == "[sound:wash-word.mp3]"
     assert mapping["sentence_audio"].startswith("[sound:")
+
+
+@pytest.mark.parametrize("change", [
+    {"voice_id": "en-US-GuyNeural"}, {"provider": AudioProvider.ELEVENLABS}, {"locale": "en-GB"},
+])
+def test_highlight_rejects_mixed_voice_before_snapshot(change, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    audio = AudioRepo()
+    for kind in (AudioAssetKind.WORD, AudioAssetKind.SENTENCE):
+        asset = make_asset(asset_kind=kind, status=AudioSynthesisStatus.SYNTHESIZED)
+        if kind == AudioAssetKind.SENTENCE:
+            asset = asset.model_copy(update={"provenance": asset.provenance.model_copy(update=change)})
+        audio.upsert_audio_asset(asset)
+    export = ExportRepo()
+    assembly = AssembleExportCardsService(text_repository=TextRepo(make_text_record()),
+        lexical_repository=LexicalRepo(make_candidate()), audio_repository=audio, export_repository=export)
+    with pytest.raises(ValueError, match="same provider, voice and locale"):
+        assembly.execute(job_id="job-highlight", deck_language=SupportedLanguage.EN)
+    assert not export.rows

@@ -7,6 +7,7 @@ import sqlite3
 import zipfile
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -393,7 +394,7 @@ def export_semantic_anki(
         with zipfile.ZipFile(staged) as archive:
             database = Path(temporary) / "collection.anki2"
             database.write_bytes(archive.read("collection.anki2"))
-        with sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True) as connection:
+        with closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)) as connection:
             actual = connection.execute(
                 "SELECT n.guid,c.ord,c.did FROM cards c JOIN notes n ON n.id=c.nid"
             ).fetchall()

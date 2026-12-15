@@ -64,7 +64,7 @@ def test_highlight_examples_match_the_language_and_field_schema():
     samples = manifest["highlightExamples"]
     assert samples["de"]["Definition"].startswith('<b class="hl-pos">Subst.</b> Ein ')
     assert '<u class="hl-target">Haus</u>' in samples["de"]["Example Sentence"]
-    assert samples["fr"]["Definition"].startswith("N. Un ")
+    assert samples["fr"]["Definition"].startswith('<b class="hl-pos">N.</b> Un ')
     for key, template in manifest["catalog"].items():
         if key.startswith("kindle-highlights:"):
             sample = samples[key.split(":")[1]]

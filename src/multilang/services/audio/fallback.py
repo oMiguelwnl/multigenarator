@@ -34,7 +34,7 @@ class FallbackAudioAdapter:
         if not adapters:
             raise ValueError("at least one audio adapter is required")
         self.adapters = adapters
-        self._chains: dict[str, list[_ProviderCandidate]] = {}
+        self._chains: dict[tuple[str, str], list[_ProviderCandidate]] = {}
 
     def available_voice_ids(self) -> set[str] | None:
         return None
@@ -58,16 +58,9 @@ class FallbackAudioAdapter:
         if not candidates:
             raise VoiceSelectionError(f"No audio provider voice available for language {language.value}")
 
-        chain_id = _chain_id(language, candidates)
-        self._chains[chain_id] = candidates
-        first = candidates[0]
-        return VoiceSelection(
-            language=language,
-            voice_id=chain_id,
-            locale=first.selection.locale,
-            registry_version="fallback-" + "-".join(candidate.provider.value for candidate in candidates),
-            fallback_used=first.selection.fallback_used,
-        )
+        first = candidates[0].selection
+        self._chains[first.voice_id, first.locale] = candidates
+        return first.model_copy(update={"registry_version": _chain_id(language, candidates)})
 
     def synthesize(
         self,
@@ -78,7 +71,7 @@ class FallbackAudioAdapter:
         output_path: Path,
         audio_format: str,
     ) -> AudioSynthesisResponse:
-        candidates = self._chains.get(voice_id)
+        candidates = self._chains.get((voice_id, locale))
         if candidates is None:
             raise RuntimeError("unknown audio fallback chain")
 
@@ -97,6 +90,8 @@ class FallbackAudioAdapter:
                 return replace(
                     response,
                     provider=response.provider or candidate.provider,
+                    voice_id=response.voice_id or candidate.selection.voice_id,
+                    locale=response.locale or candidate.selection.locale,
                     fallback_used=index > 0 or candidate.selection.fallback_used or bool(response.fallback_used),
                 )
             except Exception as exc:  # noqa: BLE001 - providers expose heterogeneous exceptions.

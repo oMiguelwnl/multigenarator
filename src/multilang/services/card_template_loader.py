@@ -30,11 +30,21 @@ _TEMPLATE_FILES = {
     "normal_card": "normal_card.md",
     "frequency_card": "frequency_card.md",
     "highlight_card": "highlight_card.md",
-    "german_highlight_card": "german_highlight_card.md",
     "latin_mvp_card": "latin_mvp_card.md",
     "japanese_card": "japanese_card.md",
     "japanese_frequency_card": "japanese_frequency_card.md",
     "mandarin_card": "mandarin_card.md",
+}
+
+_HIGHLIGHT_AUDIO_LABELS = {
+    "pt": ("Palavra", "Frase"), "es": ("Palabra", "Frase"), "en": ("Word", "Sentence"),
+    "de": ("Wort", "Satz"), "fr": ("Mot", "Phrase"), "it": ("Parola", "Frase"),
+    "nl": ("Woord", "Zin"), "pl": ("Słowo", "Zdanie"), "ru": ("Слово", "Фраза"),
+    "tr": ("Kelime", "Cümle"), "ro": ("Cuvânt", "Frază"), "el": ("Λέξη", "Πρόταση"),
+    "da": ("Ord", "Sætning"), "nb": ("Ord", "Setning"), "sv": ("Ord", "Mening"),
+    "fi": ("Sana", "Lause"), "hu": ("Szó", "Mondat"), "cs": ("Slovo", "Věta"),
+    "hr": ("Riječ", "Rečenica"), "ja": ("単語", "文"), "zh": ("词语", "句子"),
+    "ko": ("단어", "문장"),
 }
 
 
@@ -133,8 +143,6 @@ def load_card_template(
         source_type = "latin-mvp"
     profile = get_source_profile(source_type)
     template_name = profile.template_name
-    if language == SupportedLanguage.DE and source_type == "kindle-highlights":
-        template_name = "german_highlight_card"
     template_path = TEMPLATE_ROOT.joinpath(_TEMPLATE_FILES[template_name])
     content = template_path.read_text(encoding="utf-8")
     template = _parse_card_template(
@@ -142,6 +150,17 @@ def load_card_template(
         template_path=template_path,
         source_template_name=template_name,
     )
+    if template_name == "highlight_card":
+        code = SupportedLanguage(language or "en").value
+        word, sentence = _HIGHLIGHT_AUDIO_LABELS[code]
+        template = CardTemplate(
+            front=template.front.replace('lang="en"', f'lang="{code}"')
+                .replace('title="Word"', f'title="{word}"').replace('title="Sentence"', f'title="{sentence}"'),
+            back=template.back.replace('lang="en"', f'lang="{code}"'),
+            css=template.css.replace('content: "Word"', f'content: "{word}"')
+                .replace('content: "Sentence"', f'content: "{sentence}"'),
+            source_template_name=template_name,
+        )
     if profile.source_type == "frequency" and language is SupportedLanguage.EN:
         template = _localize_english_frequency_labels(template)
     if language == SupportedLanguage.KO:

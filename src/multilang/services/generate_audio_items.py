@@ -11,6 +11,7 @@ from multilang.domain.exporting import export_field_names_for_language_and_sourc
 from multilang.domain.jobs import JobStage, SupportedLanguage
 from multilang.services.audio.integrity import (
     AudioIntegrityError,
+    assert_same_voice,
     assert_sentence_audio_matches_sentence,
     assert_word_audio_matches_word,
 )
@@ -101,8 +102,18 @@ class GenerateAudioItemsService:
                 break
             processed_records += 1
 
-            for prepared_asset in assets:
-                final_asset, reused = self._materialize_asset(prepared_asset)
+            pair = [self._materialize_asset(asset) for asset in assets]
+            if "word_audio" in field_names and "sentence_audio" in field_names:
+                recordings = {asset.asset_kind: asset for asset, _ in pair}
+                for kind in (AudioAssetKind.WORD, AudioAssetKind.SENTENCE):
+                    if kind not in recordings:
+                        recordings[kind] = self.audio_repository.get_asset(job_id, text_record.item_key, kind)
+                word, sentence = recordings[AudioAssetKind.WORD], recordings[AudioAssetKind.SENTENCE]
+                if (word and sentence and word.provenance.status is AudioSynthesisStatus.SYNTHESIZED
+                        and sentence.provenance.status is AudioSynthesisStatus.SYNTHESIZED):
+                    assert_same_voice(word.provenance, sentence.provenance)
+
+            for final_asset, reused in pair:
                 self.audio_repository.upsert_audio_asset(final_asset)
                 result.processed_items += 1
                 if reused:

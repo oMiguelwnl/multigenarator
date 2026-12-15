@@ -67,10 +67,18 @@ def test_baseline_contains_every_current_production_declaration_once() -> None:
     actual = {
         (entry.family, entry.role, entry.kind.value): entry.value
         for entry in ANKI_ID_REGISTRY
-        if entry.family not in {"native_prototype", "native_fields", "frequency_levels"}
+        if entry.family not in {"native_prototype", "native_fields", "frequency_levels", "localized_highlight"}
     }
 
     assert actual == EXPECTED_BASELINE
+
+
+def test_localized_highlight_model_slots_are_stable():
+    localized = {entry.role: entry.value for entry in ANKI_ID_REGISTRY if entry.family == "localized_highlight"}
+    assert len(localized) == 37
+    assert localized["pt:word-list"] == 1_762_804_000
+    assert localized["de:word-list"] == 1_762_804_030
+    assert localized["zh:kindle-highlights"] == 1_762_804_191
 
 
 def test_semantic_field_models_are_separate_from_legacy_and_prototype_ids():

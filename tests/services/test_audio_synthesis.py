@@ -59,8 +59,9 @@ def test_mandarin_audio_blocks_unreviewed_context_before_provider_lookup(tmp_pat
 
 
 def test_mandarin_audio_binds_saved_readings_to_word_and_sentence(tmp_path):
-    from multilang.services.mandarin_pronunciation_store import load_pronunciation_store
     from test_mandarin_pronunciation_store import bundle, save
+
+    from multilang.services.mandarin_pronunciation_store import load_pronunciation_store
 
     path, digest = save(tmp_path, bundle())
     service = AudioSynthesisService(adapter=FakeAudioAdapter(tmp_path),
@@ -188,6 +189,23 @@ def build_service(tmp_path: Path, *, available_voice_ids: set[str] | None = None
         adapter=FakeAudioAdapter(tmp_path, available_voice_ids=available_voice_ids),
         settings=Settings(audio_storage_dir=tmp_path / "audio"),
     )
+
+
+def test_audio_synthesis_selects_voice_once_per_pair(tmp_path: Path, monkeypatch) -> None:
+    service = build_service(tmp_path)
+    calls = []
+
+    def select(language):
+        calls.append(language)
+        return VoiceSelection(
+            language=language, voice_id=f"voice-{len(calls)}", locale="en-US",
+            registry_version="test", fallback_used=False,
+        )
+
+    monkeypatch.setattr(service.adapter, "select_voice", select, raising=False)
+    pair = service.synthesize_item(language=SupportedLanguage.EN, display_word="read", text_record=make_text_record())
+    assert calls == [SupportedLanguage.EN]
+    assert pair.word_asset.provenance.voice_id == pair.sentence_asset.provenance.voice_id == "voice-1"
 
 
 def test_audio_synthesis_service_rejects_review_required_text(tmp_path: Path) -> None:

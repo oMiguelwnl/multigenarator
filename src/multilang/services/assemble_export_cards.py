@@ -28,6 +28,7 @@ from multilang.domain.lexicon import LexicalCardCandidate, LexicalProvenance
 from multilang.domain.text_quality import ReviewStatus, TextQualityRecord, ValidationStatus
 from multilang.services.audio_integrity import (
     AudioIntegrityError,
+    assert_same_voice,
     assert_sentence_audio_matches_sentence,
     assert_word_audio_matches_word,
 )
@@ -129,6 +130,8 @@ class AssembleExportCardsService:
                 audio_index=audio_index,
             )
             try:
+                if word_audio is not None:
+                    assert_same_voice(word_audio.provenance, sentence_audio.provenance)
                 assert_sentence_audio_matches_sentence(
                     sentence_audio, text_record.example_sentence or "", item_key=text_record.item_key,
                 )

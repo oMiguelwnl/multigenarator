@@ -21,7 +21,7 @@ from multilang.domain.audio import (
 from multilang.domain.jobs import SupportedLanguage
 from multilang.domain.text_quality import ReviewStatus, TextQualityRecord, ValidationStatus
 from multilang.repositories.provider_call_log_repository import ProviderCallLogCreate
-from multilang.services.audio.integrity import normalize_tts_text
+from multilang.services.audio.integrity import assert_same_voice, normalize_tts_text
 from multilang.services.audio.media_validation import AudioMediaInfo, inspect_local_mp3
 from multilang.services.audio_voice_registry import (
     VoiceSelection,
@@ -96,6 +96,9 @@ class AudioSynthesisService:
         )
         word_asset = self.synthesize_prepared_asset(prepared.word_asset)
         sentence_asset = self.synthesize_prepared_asset(prepared.sentence_asset)
+        if (word_asset.provenance.status is AudioSynthesisStatus.SYNTHESIZED
+                and sentence_asset.provenance.status is AudioSynthesisStatus.SYNTHESIZED):
+            assert_same_voice(word_asset.provenance, sentence_asset.provenance)
         return AudioSynthesisBundle(word_asset=word_asset, sentence_asset=sentence_asset)
 
     def prepare_item_assets(
@@ -116,7 +119,11 @@ class AudioSynthesisService:
             if language is not SupportedLanguage.JA:
                 raise ValueError("Japanese reading requires Japanese audio")
             japanese_reading = validate_japanese_reading(japanese_reading)
-        if not self._is_accepted(text_record):
+        try:
+            voice = self._select_voice(language) if self._is_accepted(text_record) else None
+        except VoiceSelectionError:
+            voice = None
+        if voice is None:
             return AudioSynthesisBundle(
                 word_asset=self._failed_asset(
                     job_id=text_record.job_id,
@@ -136,7 +143,7 @@ class AudioSynthesisService:
 
         return AudioSynthesisBundle(
             word_asset=self._prepare_asset(
-                language=language,
+                voice=voice,
                 job_id=text_record.job_id,
                 item_key=text_record.item_key,
                 asset_kind=AudioAssetKind.WORD,
@@ -145,7 +152,7 @@ class AudioSynthesisService:
                 mandarin_spoken_pinyin=spoken[0],
             ),
             sentence_asset=self._prepare_asset(
-                language=language,
+                voice=voice,
                 job_id=text_record.job_id,
                 item_key=text_record.item_key,
                 asset_kind=AudioAssetKind.SENTENCE,
@@ -268,7 +275,7 @@ class AudioSynthesisService:
     def _prepare_asset(
         self,
         *,
-        language: SupportedLanguage,
+        voice: VoiceSelection,
         job_id: str,
         item_key: str,
         asset_kind: AudioAssetKind,
@@ -278,16 +285,6 @@ class AudioSynthesisService:
     ) -> AudioAssetRecord:
         normalized_input = self._normalize_input(display_text, asset_kind=asset_kind,
             japanese_reading=japanese_reading, mandarin_spoken_pinyin=mandarin_spoken_pinyin)
-        try:
-            voice = self._select_voice(language)
-        except VoiceSelectionError:
-            return self._failed_asset(
-                job_id=job_id,
-                item_key=item_key,
-                asset_kind=asset_kind,
-                display_text=display_text,
-                reason_text=display_text,
-            )
 
         output_path = self._build_storage_path(
             asset_kind=asset_kind,

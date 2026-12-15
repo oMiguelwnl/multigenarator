@@ -10,6 +10,7 @@ import genanki
 from multilang.domain.anki_semantics import SemanticCard
 from multilang.domain.exporting import ExportCardIdentity, ExportCardRow
 from multilang.services.anki_id_registry import native_anki_model_id
+from multilang.services.audio.integrity import assert_same_voice
 from multilang.services.card_template_loader import load_card_template
 from multilang.services.exporting.presentation import rendered_field_mapping
 from multilang.services.native_audio import reusable_audio_version
@@ -45,6 +46,8 @@ def semantic_field_note(
     content = card.content.content if card.content else None
     media = []
     sounds = {}
+    if card.word_audio is not None and card.sentence_audio is not None:
+        assert_same_voice(card.word_audio.signature, card.sentence_audio.signature)
     for kind, asset in (("word", card.word_audio), ("sentence", card.sentence_audio)):
         if asset is None:
             if not prototype:
@@ -70,12 +73,9 @@ def semantic_field_note(
             raise ValueError("important form requires readable contextual morphology explanation")
         definition += "<br>" + render_plain_content(f"Lemma: {card.parent_lemma}")
         definition += "<br>" + render_plain_content(card.context_cue)
-    # Manual/highlight models intentionally lack these separate fields. Preserve
-    # their content within the existing definition, without adding schema fields.
+    # Preserve the translation in semantic cards without a separate translation field.
     if "Translation" not in names and "Sentence Translation" not in names and content:
         definition += "<br>" + render_plain_content(content.translation)
-    if "word_audio" not in names and sounds["word"]:
-        definition += "<br>" + sounds["word"]
     presentation = card.content.presentation if card.content else None
     readings = {
         key: render_plain_content(value) if value else None

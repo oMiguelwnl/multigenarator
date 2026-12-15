@@ -852,6 +852,7 @@ def test_assemble_export_cards_builds_highlight_row_without_translation_field() 
         ],
         candidates={"wash": highlight_candidate},
         assets={
+            ("wash", AudioAssetKind.WORD.value): make_asset(item_key="wash", asset_kind=AudioAssetKind.WORD, storage_path="wash-word.mp3", display_text="wash"),
             ("wash", AudioAssetKind.SENTENCE.value): make_asset(item_key="wash", asset_kind=AudioAssetKind.SENTENCE, storage_path="wash-sentence.mp3", display_text="Readers wash every cup before the quiet chapter ends."),
         },
     )
@@ -859,14 +860,14 @@ def test_assemble_export_cards_builds_highlight_row_without_translation_field() 
     row = service.execute(job_id="job-1", deck_language=SupportedLanguage.EN).cards[0]
     mapping = row.ordered_field_mapping()
 
-    assert tuple(mapping) == ("SortIndex", "Word", "IPA", "Example Sentence", "sentence_audio", "Definition", "Image")
+    assert tuple(mapping) == ("SortIndex", "Word", "IPA", "Example Sentence", "sentence_audio", "Definition", "Image", "word_audio")
     assert row.identity.source_type == "kindle-highlights"
     assert row.word == "wash"
     assert row.ipa == "/wɑʃ/"
     assert row.translation == ""
     assert "Translation" not in mapping
     assert mapping["Image"] == ""
-    assert row.word_audio == ""
+    assert row.word_audio == "[sound:wash-word.mp3]"
     assert mapping["sentence_audio"] == "[sound:wash-sentence.mp3]"
 
 
@@ -890,7 +891,7 @@ def test_japanese_export_row_requires_valid_romaji_and_preserves_non_japanese_co
         "word_audio", "sentence_audio", "Image",
     )
     assert HIGHLIGHT_EXPORT_CARD_FIELD_NAMES == (
-        "SortIndex", "Word", "IPA", "Example Sentence", "sentence_audio", "Definition", "Image",
+        "SortIndex", "Word", "IPA", "Example Sentence", "sentence_audio", "Definition", "Image", "word_audio",
     )
     assert MANUAL_EXPORT_CARD_FIELD_NAMES == HIGHLIGHT_EXPORT_CARD_FIELD_NAMES
     assert LATIN_EXPORT_CARD_FIELD_NAMES == (

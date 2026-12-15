@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from multilang.domain.exporting import (
     FREQUENCY_EXPORT_CARD_FIELD_NAMES,
-    GERMAN_HIGHLIGHT_EXPORT_CARD_FIELD_NAMES,
+    HIGHLIGHT_EXPORT_CARD_FIELD_NAMES,
     JAPANESE_EXPORT_CARD_FIELD_NAMES,
     MANDARIN_EXPORT_CARD_FIELD_NAMES,
 )
@@ -68,7 +68,7 @@ def test_edit_review_and_export_preserve_original_and_identity(review):
     assert original.read_bytes() == initial
 
 
-@pytest.mark.parametrize("review", [(GERMAN_HIGHLIGHT_EXPORT_CARD_FIELD_NAMES, {
+@pytest.mark.parametrize("review", [(HIGHLIGHT_EXPORT_CARD_FIELD_NAMES, {
     "Word": "Haus", "Example Sentence": 'Ein <u class="hl-target">Haus</u>.',
     "Definition": '<b class="hl-pos">Subst.</b> Gebäude.', "word_audio": "[sound:sample.mp3]",
 })], indirect=True)
@@ -82,7 +82,7 @@ def test_german_highlight_edits_keep_decorations_and_word_recording(review):
     with ZipFile(io.BytesIO(client.get(f"{BASE}/export").content)) as archive, sqlite3.connect(":memory:") as db:
         db.deserialize(archive.read("collection.anki2"))
         fields = db.execute("select flds from notes").fetchone()[0].split("\x1f")
-        values = dict(zip(GERMAN_HIGHLIGHT_EXPORT_CARD_FIELD_NAMES, fields, strict=True))
+        values = dict(zip(HIGHLIGHT_EXPORT_CARD_FIELD_NAMES, fields, strict=True))
         assert values["Example Sentence"] == 'Mein <u class="hl-target">Haus</u> ist groß.'
         assert values["Definition"] == '<b class="hl-pos">Subst.</b> Ein Gebäude.'
         assert values["sentence_audio"] == ""

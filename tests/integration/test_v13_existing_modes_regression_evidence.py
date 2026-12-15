@@ -84,7 +84,7 @@ def test_frequency_mode_keeps_revised_normal_contract_with_word_audio_and_transl
     assert "word_audio" in V13_NORMAL_FIELD_NAMES
 
 
-def test_custom_word_list_mode_keeps_manual_highlight_style_contract_without_normal_audio() -> None:
+def test_custom_word_list_mode_keeps_highlight_fields_with_both_recordings() -> None:
     model = build_multilang_model(source_type="word-list")
     row = _sample_row("word-list")
     markup = model.templates[0]["qfmt"] + model.templates[0]["afmt"]
@@ -94,7 +94,7 @@ def test_custom_word_list_mode_keeps_manual_highlight_style_contract_without_nor
     assert export_field_names_for_source_type("word-list") == MANUAL_EXPORT_CARD_FIELD_NAMES
     assert [field["name"] for field in model.fields] == list(MANUAL_EXPORT_CARD_FIELD_NAMES)
     assert "Translation" not in MANUAL_EXPORT_CARD_FIELD_NAMES
-    assert "word_audio" not in MANUAL_EXPORT_CARD_FIELD_NAMES
+    assert "word_audio" in MANUAL_EXPORT_CARD_FIELD_NAMES
     assert "word" not in MANUAL_EXPORT_CARD_FIELD_NAMES
     assert "Word" in MANUAL_EXPORT_CARD_FIELD_NAMES
     assert row.ordered_field_mapping(field_names=MANUAL_EXPORT_CARD_FIELD_NAMES) == {
@@ -102,13 +102,14 @@ def test_custom_word_list_mode_keeps_manual_highlight_style_contract_without_nor
         "Word": "sample",
         "IPA": "/ˈsæm.pəl/",
         "Example Sentence": "This sample proves the field contract.",
+        "word_audio": "[sound:sample-word.mp3]",
         "sentence_audio": "[sound:sample-sentence.mp3]",
         "Definition": "a small representative part",
         "Image": "",
     }
     assert "{{Word}}" in markup
     assert "{{Translation}}" not in markup
-    assert "{{word_audio}}" not in markup
+    assert "{{word_audio}}" in markup
 
 
 def test_highlight_mode_keeps_dedicated_note_type_and_source_profile_fields() -> None:
@@ -124,9 +125,9 @@ def test_highlight_mode_keeps_dedicated_note_type_and_source_profile_fields() ->
     assert [field["name"] for field in model.fields] == list(HIGHLIGHT_EXPORT_CARD_FIELD_NAMES)
     assert references <= set(HIGHLIGHT_EXPORT_CARD_FIELD_NAMES) | {"FrontSide"}
     assert "Translation" not in references
-    assert "word_audio" not in references
+    assert "word_audio" in references
     assert "Translation" not in HIGHLIGHT_EXPORT_CARD_FIELD_NAMES
-    assert "word_audio" not in HIGHLIGHT_EXPORT_CARD_FIELD_NAMES
+    assert "word_audio" in HIGHLIGHT_EXPORT_CARD_FIELD_NAMES
     assert row.ordered_field_mapping(field_names=HIGHLIGHT_EXPORT_CARD_FIELD_NAMES)["sentence_audio"] == (
         "[sound:sample-sentence.mp3]"
     )

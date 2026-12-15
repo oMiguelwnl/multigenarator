@@ -42,11 +42,11 @@ from multilang.repositories.lexical_repository import LexicalRepository
 from multilang.services.assemble_export_cards import AssembleExportCardsService
 from multilang.services.audio_synthesis import AudioSynthesisBundle
 from multilang.services.export_anki_package import (
-    HIGHLIGHT_MODEL_ID,
     HIGHLIGHT_NOTE_TYPE_NAME,
     export_anki_package,
 )
 from multilang.services.export_tabular_bundle import write_export_tabular_bundle
+from multilang.services.exporting.presentation import rendered_field_mapping
 from multilang.services.generate_audio_items import GenerateAudioItemsService
 from multilang.services.generate_job import GenerateJobService
 from multilang.services.ingest_lexical_items import IngestLexicalItemsService
@@ -300,7 +300,7 @@ def test_local_kindle_fixture_ingests_generates_audio_and_assembles_highlight_ca
     ).execute(job_id=job_id, deck_language=SupportedLanguage.ES)
 
     row = card_result.cards[0]
-    mapping = row.ordered_field_mapping()
+    mapping = rendered_field_mapping(row)
 
     assert ingest_result.imported_highlights == 1
     assert ingest_result.rejected_highlights == 0
@@ -308,20 +308,21 @@ def test_local_kindle_fixture_ingests_generates_audio_and_assembles_highlight_ca
     assert ingest_result.planned_cards == 1
     assert str(fixture_path) not in repr(ingest_result.report)
     assert "webdav" not in repr(ingest_result.report).casefold()
-    assert audio_result.processed_items == 1
+    assert audio_result.processed_items == 2
     assert row.identity.source_type == "kindle-highlights"
     assert row.translation == ""
     assert "Translation" not in mapping
     assert mapping["Image"] == ""
-    assert row.word_audio == ""
-    assert "word_audio" not in mapping
+    assert row.word_audio.startswith("[sound:")
+    assert mapping["word_audio"] == row.word_audio
     assert mapping["sentence_audio"].startswith("[sound:")
 
+    word_media = write_synthetic_media(tmp_path, sound_file_name(row.word_audio))
     sentence_media = write_synthetic_media(tmp_path, sound_file_name(row.sentence_audio))
     apkg_path = tmp_path / "local-highlight-audit.apkg"
     apkg_result = export_anki_package(
         rows=[row],
-        media_index={row.sentence_audio: sentence_media},
+        media_index={row.word_audio: word_media, row.sentence_audio: sentence_media},
         output_path=apkg_path,
         deck_name="Spanish::Synthetic Highlights",
     )
@@ -330,31 +331,31 @@ def test_local_kindle_fixture_ingests_generates_audio_and_assembles_highlight_ca
         export_format=ExportArtifactFormat.CSV,
         output_dir=tmp_path / "csv",
         deck_name="Spanish::Synthetic Highlights",
-        note_type_name=HIGHLIGHT_NOTE_TYPE_NAME,
+        note_type_name=f"{HIGHLIGHT_NOTE_TYPE_NAME}::es",
     )
     tsv_result = write_export_tabular_bundle(
         rows=[row],
         export_format=ExportArtifactFormat.TSV,
         output_dir=tmp_path / "tsv",
         deck_name="Spanish::Synthetic Highlights",
-        note_type_name=HIGHLIGHT_NOTE_TYPE_NAME,
+        note_type_name=f"{HIGHLIGHT_NOTE_TYPE_NAME}::es",
     )
 
     assert apkg_result.output_path == apkg_path
     assert apkg_result.card_count == 1
-    assert apkg_result.media_files == [sentence_media]
+    assert apkg_result.media_files == [word_media, sentence_media]
     with zipfile.ZipFile(apkg_path) as archive:
         assert "collection.anki2" in archive.namelist()
         assert "media" in archive.namelist()
         media_manifest = json.loads(archive.read("media").decode("utf-8"))
-        assert sorted(media_manifest.values()) == [sentence_media.name]
+        assert sorted(media_manifest.values()) == sorted([word_media.name, sentence_media.name])
         collection_path = tmp_path / "collection.anki2"
         collection_path.write_bytes(archive.read("collection.anki2"))
 
     with sqlite3.connect(collection_path) as connection:
         models = json.loads(connection.execute("select models from col").fetchone()[0])
-    highlight_model = models[str(HIGHLIGHT_MODEL_ID)]
-    assert highlight_model["name"] == HIGHLIGHT_NOTE_TYPE_NAME
+    [highlight_model] = models.values()
+    assert highlight_model["name"] == f"{HIGHLIGHT_NOTE_TYPE_NAME}::es"
     assert [field["name"] for field in highlight_model["flds"]] == list(HIGHLIGHT_EXPORT_CARD_FIELD_NAMES)
 
     csv_lines = csv_result.output_path.read_text(encoding="utf-8").splitlines()
@@ -369,7 +370,7 @@ def test_local_kindle_fixture_ingests_generates_audio_and_assembles_highlight_ca
         assert lines[:5] == [
             separator,
             "#html:true",
-            f"#notetype:{HIGHLIGHT_NOTE_TYPE_NAME}",
+            f"#notetype:{HIGHLIGHT_NOTE_TYPE_NAME}::es",
             "#deck:Spanish::Synthetic Highlights",
             "#columns:" + delimiter.join(HIGHLIGHT_EXPORT_CARD_FIELD_NAMES),
         ]

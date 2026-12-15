@@ -76,7 +76,7 @@ def test_mode_03_existing_export_field_contracts_remain_unchanged() -> None:
     assert export_field_names_for_source_type("word-list") == MANUAL_EXPORT_CARD_FIELD_NAMES
     assert export_field_names_for_source_type("kindle-highlights") == HIGHLIGHT_EXPORT_CARD_FIELD_NAMES
     assert "Translation" not in export_field_names_for_source_type("word-list")
-    assert "word_audio" not in export_field_names_for_source_type("kindle-highlights")
+    assert "word_audio" in export_field_names_for_source_type("kindle-highlights")
 
 
 def test_mode_03_existing_phonetics_contract_remains_disjoint_from_learner_fields() -> None:

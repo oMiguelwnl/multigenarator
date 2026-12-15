@@ -7,7 +7,8 @@ import unicodedata
 from hashlib import sha256
 from xml.etree import ElementTree
 
-from multilang.domain.audio import AudioAssetKind, AudioAssetRecord
+from multilang.domain.audio import AudioAssetKind, AudioAssetRecord, AudioProvenance
+from multilang.domain.audio_version import PronunciationSignature
 
 _WHITESPACE_RE = re.compile(r"\s+")
 _SSML_NAMESPACE = "http://www.w3.org/2001/10/synthesis"
@@ -117,6 +118,15 @@ def _assert_audio_matches_text(
     check("normalized_input.ssml_text.spoken_text", spoken_text, synthesis_text)
 
 
+def assert_same_voice(
+    word: AudioProvenance | PronunciationSignature,
+    sentence: AudioProvenance | PronunciationSignature,
+) -> None:
+    """Compare actual synthesis identities, including cached and fallback recordings."""
+    if (word.provider, word.voice_id, word.locale) != (sentence.provider, sentence.voice_id, sentence.locale):
+        raise AudioIntegrityError("Word and sentence audio must use the same provider, voice and locale")
+
+
 def assert_word_audio_matches_word(asset: AudioAssetRecord, expected_word: str, item_key: str | None = None) -> None:
     """Check exact displayed Word and its normalized synthesis text and hashes."""
 
@@ -146,5 +156,5 @@ def word_audio_matches_word(asset: AudioAssetRecord, expected_word: str) -> bool
 
 __all__ = [
     "AudioIntegrityError", "assert_word_audio_matches_word", "word_audio_matches_word",
-    "assert_sentence_audio_matches_sentence", "normalize_tts_text",
+    "assert_sentence_audio_matches_sentence", "assert_same_voice", "normalize_tts_text",
 ]
