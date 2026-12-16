@@ -12,7 +12,6 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from multilang.domain.definitions import DefinitionConsistencyRequest, DefinitionConsistencyVerdict
 from multilang.domain.jobs import SupportedLanguage
-from multilang.domain.sentence_curriculum import SentenceCurriculum
 from multilang.domain.korean import KoreanLexicalIdentity, KoreanTextError, canonicalize_korean
 from multilang.domain.korean_provider import (
     KoreanProviderPolicy,
@@ -25,6 +24,7 @@ from multilang.domain.private_processing import (
     PrivateProcessingRefusalReason,
     private_text_sha256,
 )
+from multilang.domain.sentence_curriculum import SentenceCurriculum
 from multilang.domain.text_quality import TextProvenance
 from multilang.domain.translation_quality import (
     TranslationFidelityRequest,
@@ -134,7 +134,15 @@ class SentenceRepairContext(BaseModel):
         return values
 
 
+def requires_study_form(
+    candidate: LexicalCardCandidate, language: SupportedLanguage, source_type: str | None,
+) -> bool:
+    return (language is SupportedLanguage.DE and source_type == "kindle-highlights"
+            and "highlight_input=vocabulary" in candidate.provenance.notes)
+
+
 class SentenceGenerationRequest(BaseModel):
+    require_study_form: bool = Field(default=False, exclude_if=lambda value: not value)
     display_form: str = Field(min_length=1)
     lemma: str = Field(min_length=1)
     definitions_html: str | None = None
@@ -224,6 +232,7 @@ class SentenceGenerationRequest(BaseModel):
             raise ValueError("sentence generation requires a grounded lexical candidate")
         return cls(
             display_form=candidate.display_form,
+            require_study_form=requires_study_form(candidate, deck_language, source_type),
             lemma=candidate.lemma,
             definitions_html=candidate.definitions_html,
             target_language=deck_language.value,
@@ -468,12 +477,13 @@ class TextGenerationService:
         rejected_bundle: GeneratedTextBundle, rejection_codes: tuple[str, ...],
         source_type: str | None = None, highlight_context: str | None = None,
         rate_limiter: RateLimiter | None = None,
+        job_id: str | None = None,
     ) -> GeneratedTextBundle:
         if deck_language is SupportedLanguage.KO:
             raise ValueError("Korean repairs require the identity-bound Korean selector")
         return self.generate_bundle(
             candidate=candidate, deck_language=deck_language, source_type=source_type,
-            highlight_context=highlight_context, rate_limiter=rate_limiter,
+            highlight_context=highlight_context, rate_limiter=rate_limiter, job_id=job_id,
             repair_context=SentenceRepairContext(
                 rejected_sentence=rejected_bundle.sentence.text[:4000],
                 rejection_codes=tuple(dict.fromkeys(rejection_codes))[:16] or ("validation_failed",),
@@ -483,11 +493,13 @@ class TextGenerationService:
     def regenerate_bundle(
         self, *, candidate: LexicalCardCandidate, deck_language: SupportedLanguage,
         previous_sentence: str, source_type: str | None = None,
+        job_id: str | None = None, rate_limiter: RateLimiter | None = None,
     ) -> GeneratedTextBundle:
         if deck_language is SupportedLanguage.KO:
             raise ValueError("Korean regeneration requires the identity-bound Korean selector")
         return self.generate_bundle(
             candidate=candidate, deck_language=deck_language, source_type=source_type,
+            job_id=job_id, rate_limiter=rate_limiter,
             repair_context=SentenceRepairContext(
                 rejected_sentence=previous_sentence[:4000], rejection_codes=("manual_regeneration",),
             ),
@@ -685,7 +697,7 @@ class TextGenerationService:
             return DefinitionConsistencyVerdict(decision="uncertain")
         key = _cache_key_for_request(
             "definition_consistency", request, adapter=self._sentence_adapter,
-            prompt_version="definition-consistency-v1",
+            prompt_version="definition-consistency-de-v2" if request.source_language == "de" else "definition-consistency-v1",
         )
         if self._provider_cache is not None:
             cached = self._provider_cache.get(key)
@@ -719,6 +731,8 @@ class TextGenerationService:
             prompt_version += "/vocabulary-entry-v1"
         if request.source_type == "kindle-highlights":
             prompt_version += "/highlight-short-sentence-v1"
+            if request.require_study_form:
+                prompt_version += "/de-surface-v4"
         elif request.source_type == "word-list":
             prompt_version += "/word-list-short-sentence-v1"
         key = _cache_key_for_request("sentence", request, adapter=self._sentence_adapter, prompt_version=prompt_version)

@@ -1,9 +1,9 @@
 """Shared static presentation for package, tabular and semantic exports."""
 
-import re
 from html import unescape
 
 from multilang.domain.exporting import HIGHLIGHT_EXPORT_CARD_FIELD_NAMES, ExportCardRow
+from multilang.domain.highlights import highlight_target_pattern
 from multilang.services.exporting.definition_labels import (
     highlight_definition,
     mark_highlight_labels,
@@ -15,8 +15,7 @@ def mark_highlight_target(sentence: str, word: str) -> str:
     """Mark a whole target in escaped text without rewriting cloze markup or sound tags."""
     if not word.strip() or "<" in sentence or "[sound:" in sentence:
         return sentence
-    pattern = rf"(?<![\w-]){re.escape(word)}(?![\w-])"
-    return re.sub(pattern, r'<u class="hl-target">\g<0></u>', sentence, flags=re.IGNORECASE)
+    return highlight_target_pattern(word).sub(r'<u class="hl-target">\g<0></u>', sentence)
 
 
 def rendered_field_mapping(

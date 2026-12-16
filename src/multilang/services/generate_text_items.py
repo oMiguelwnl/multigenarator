@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import dataclass, field
@@ -39,12 +40,14 @@ from multilang.services.text_generation import (
     DefinitionGenerationResult,
     GeneratedSentence,
     GeneratedTextBundle,
+    GeneratedTranslation,
     SentenceGenerationFallback,
     SentenceGenerationRequest,
     SentenceGenerationResult,
     SentenceTranslationRequest,
     SentenceTranslationResult,
     TextGenerationService,
+    requires_study_form,
 )
 from multilang.services.text_validation import TextValidationResult, TextValidationService
 
@@ -508,7 +511,11 @@ class GenerateTextItemsService:
 
         started_at = monotonic()
         result = GenerateTextItemsResult()
-        seen_sentences = self._normalize_sentences(self.text_repository.list_example_sentences_for_job(job_id))
+        sentence_counts = Counter(
+            self._normalize_sentence_text(value)
+            for value in self.text_repository.list_example_sentences_for_job(job_id) if value
+        )
+        seen_sentences = set(sentence_counts)
 
         if repair_only:
             lister = getattr(self.text_repository, "list_repair_candidates")
@@ -588,6 +595,11 @@ class GenerateTextItemsService:
             )
 
             korean_selection = None
+            saved = (
+                self._get_existing_text_record(job_id, item_key)
+                if repair_only and source_type == "kindle-highlights" and deck_language is not SupportedLanguage.KO
+                else None
+            )
             if deck_language is SupportedLanguage.KO:
                 existing_record = self._get_existing_text_record(job_id, item_key)
                 existing_history = korean_selector_history_from_record(existing_record)
@@ -611,6 +623,23 @@ class GenerateTextItemsService:
                 validation = korean_selection.validation
                 generation_status = korean_selection.generation_status
                 repair_attempt_count = korean_selection.repair_attempt_count
+            elif (saved is not None and saved.example_sentence
+                  and not any(f.code is ValidationFlagCode.LOW_CONFIDENCE for f in saved.validation_flags)):
+                # Remove only this occurrence, preserving duplicate detection across cards.
+                previous = self._normalize_sentence_text(saved.example_sentence)
+                sentence_counts[previous] -= 1
+                if not sentence_counts[previous]:
+                    seen_sentences.discard(previous)
+                generated_bundle = GeneratedTextBundle(
+                    sentence=GeneratedSentence(text=saved.example_sentence, target_language=deck_language.value,
+                                               provenance=saved.sentence_provenance),
+                    translation=GeneratedTranslation(text=saved.translation_text or "",
+                                                     target_language=lexical_candidate.translation_target_language,
+                                                     provenance=saved.translation_provenance),
+                )
+                validation = None
+                generation_status = saved.generation_status
+                repair_attempt_count = 0
             else:
                 generated_bundle = self.text_generation_service.generate_bundle(
                     candidate=lexical_candidate,
@@ -618,6 +647,7 @@ class GenerateTextItemsService:
                     source_type=source_type,
                     highlight_context=highlight_context,
                     rate_limiter=rate_limiter,
+                    job_id=job_id,
                 )
                 validation = None
                 generation_status = TextGenerationStatus.GENERATED
@@ -677,7 +707,7 @@ class GenerateTextItemsService:
                     rate_limiter=rate_limiter,
                 )
 
-            if deck_language is not SupportedLanguage.KO and validation.validation_status is ValidationStatus.FAILED:
+            if deck_language is not SupportedLanguage.KO and validation.needs_text_repair:
                 generation_status = TextGenerationStatus.REPAIRED
                 generated_bundle, validation, repair_attempt_count = self._attempt_repair_chain(
                     candidate=lexical_candidate,
@@ -719,6 +749,7 @@ class GenerateTextItemsService:
             normalized_sentence = self._normalize_sentence_text(record.example_sentence)
             if normalized_sentence:
                 seen_sentences.add(normalized_sentence)
+                sentence_counts[normalized_sentence] += 1
             result.processed_items += 1
             result.processed_item_keys.append(item_key)
             if record.review_status is ReviewStatus.ACCEPTED:
@@ -771,6 +802,7 @@ class GenerateTextItemsService:
             definition_language=candidate.definition_language,
             disallowed_sentence_texts=set(seen_sentences or set()),
             require_translation=require_translation,
+            **({"require_study_form": True} if requires_study_form(candidate, deck_language, source_profile.source_type) else {}),
             min_sentence_tokens=source_profile.min_sentence_tokens,
             max_sentence_tokens=source_profile.max_sentence_tokens,
             korean_identity=candidate.korean_identity,
@@ -842,7 +874,7 @@ class GenerateTextItemsService:
         item_key: str | None = None,
     ) -> tuple[GeneratedTextBundle, TextValidationResult, int]:
         repair = getattr(self.text_generation_service, "repair_bundle", None)
-        arguments = dict(candidate=candidate, deck_language=deck_language, source_type=source_type,
+        arguments = dict(candidate=candidate, deck_language=deck_language, source_type=source_type, job_id=job_id,
                          highlight_context=highlight_context, rate_limiter=rate_limiter)
         retry_bundle = (
             repair(**arguments, rejected_bundle=generated_bundle,
@@ -860,7 +892,7 @@ class GenerateTextItemsService:
             item_key=item_key,
             rate_limiter=rate_limiter,
         )
-        if retry_validation.validation_status is ValidationStatus.PASSED:
+        if not retry_validation.needs_text_repair:
             return retry_bundle, retry_validation, 1
 
         fallback_bundle, fallback_validation = self._attempt_tatoeba_repair(
@@ -908,6 +940,7 @@ class GenerateTextItemsService:
             candidate=candidate,
             deck_language=deck_language,
             fallback=SentenceGenerationFallback(sentence_result=fallback_sentence),
+            job_id=job_id,
             source_type=source_type,
             highlight_context=highlight_context,
             rate_limiter=rate_limiter,
@@ -1006,7 +1039,7 @@ class GenerateTextItemsService:
             lemma=candidate.lemma,
         )
 
-    def _get_existing_text_record(self, job_id: str, item_key: str) -> object | None:
+    def _get_existing_text_record(self, job_id: str, item_key: str) -> TextQualityRecord | None:
         getter = getattr(self.text_repository, "get_text_record", None)
         if not callable(getter):
             return None

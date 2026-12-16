@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from enum import Enum
 from typing import Literal, Self
@@ -14,6 +15,11 @@ from multilang.domain.korean import KoreanLexicalIdentity
 class HighlightInputMode(str, Enum):
     TEXT = "text"
     VOCABULARY = "vocabulary"
+
+
+def highlight_target_pattern(word: str) -> re.Pattern[str]:
+    """Use identical whole-form boundaries for validation and Anki markup."""
+    return re.compile(rf"(?<![\w-]){re.escape(word)}(?![\w-])", re.IGNORECASE)
 
 
 _LOWERCASE_HEX = frozenset("0123456789abcdef")

@@ -8,6 +8,8 @@ from random import Random
 from time import monotonic, sleep
 from typing import TypeVar
 
+from pydantic import ValidationError
+
 from multilang.repositories.provider_call_log_repository import ProviderCallLogCreate
 from multilang.services.generation_progress import metrics
 
@@ -88,6 +90,10 @@ class ProviderCircuitBreaker:
 
 
 def classify_provider_error(exc: BaseException) -> str:
+    # A rejected structured response can contain "extra_forbidden", numbers
+    # and arbitrary user text. None of those is a transport status.
+    if isinstance(exc, ValidationError):
+        return "invalid_response"
     text = f"{type(exc).__name__} {exc}".casefold()
     status_code = str(getattr(getattr(exc, "response", None), "status_code", "") or getattr(exc, "status_code", ""))
     # Quota/credit exhaustion is non-retryable and must be detected BEFORE the
@@ -98,7 +104,7 @@ def classify_provider_error(exc: BaseException) -> str:
         return "quota_exceeded"
     if "429" in text or status_code == "429" or "rate limit" in text:
         return "rate_limited"
-    if "temporary 403" in text or " 403" in text or status_code == "403" or "forbidden" in text:
+    if "temporary 403" in text or " 403" in text or status_code == "403":
         return "temporary_forbidden"
     if "timeout" in text or "timed out" in text:
         return "timeout"
@@ -114,7 +120,7 @@ def classify_provider_error(exc: BaseException) -> str:
 # ``quota_exceeded`` (exhausted credits/quota) is a hard stop; ``permanent`` is
 # the catch-all for unclassified errors. Transient ``temporary_forbidden`` (some
 # providers surface throttling as 403) is intentionally left retryable.
-NON_RETRYABLE_CLASSIFICATIONS = frozenset({"permanent", "quota_exceeded"})
+NON_RETRYABLE_CLASSIFICATIONS = frozenset({"permanent", "quota_exceeded", "invalid_response"})
 
 
 def is_temporary_provider_error(exc: BaseException) -> bool:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from multilang.domain.jobs import JobStage, SupportedLanguage
+from multilang.domain.lexicon import LexicalCardCandidate
 from multilang.domain.source_profiles import get_source_profile
 from multilang.domain.text_quality import (
     ReviewStatus,
@@ -18,7 +19,7 @@ from multilang.services.korean_text_generation import (
     with_korean_selector_history,
 )
 from multilang.services.rate_limit import RateLimiter
-from multilang.services.text_generation import GeneratedTextBundle
+from multilang.services.text_generation import GeneratedTextBundle, requires_study_form
 from multilang.services.text_validation import TextValidationResult
 
 
@@ -88,6 +89,7 @@ class RegenerateTextItemService:
             regenerate = getattr(self.text_generation_service, "regenerate_bundle", None)
             generated_bundle = (
                 regenerate(candidate=candidate, deck_language=deck_language,
+                           job_id=job_id, rate_limiter=rate_limiter,
                            previous_sentence=existing_record.example_sentence or "", source_type=source_type)
                 if callable(regenerate)
                 else self.text_generation_service.generate_bundle(candidate=candidate, deck_language=deck_language)
@@ -97,6 +99,7 @@ class RegenerateTextItemService:
                 candidate=candidate,
                 seen_sentences=seen_sentences,
                 source_type=source_type,
+                deck_language=deck_language,
                 job_id=job_id,
                 item_key=item_key,
                 rate_limiter=rate_limiter,
@@ -104,12 +107,13 @@ class RegenerateTextItemService:
             generation_status = TextGenerationStatus.GENERATED
             repair_attempt_count = 0
 
-            if validation.validation_status is ValidationStatus.FAILED:
+            if validation.needs_text_repair:
                 repair_attempt_count = 1
                 generation_status = TextGenerationStatus.REPAIRED
                 repair = getattr(self.text_generation_service, "repair_bundle", None)
                 generated_bundle = (
                     repair(candidate=candidate, deck_language=deck_language, source_type=source_type,
+                           job_id=job_id, rate_limiter=rate_limiter,
                            rejected_bundle=generated_bundle,
                            rejection_codes=tuple(flag.code.value for flag in validation.validation_flags))
                     if callable(repair)
@@ -120,6 +124,7 @@ class RegenerateTextItemService:
                     candidate=candidate,
                     seen_sentences=seen_sentences,
                     source_type=source_type,
+                    deck_language=deck_language,
                     job_id=job_id,
                     item_key=item_key,
                     rate_limiter=rate_limiter,
@@ -146,10 +151,10 @@ class RegenerateTextItemService:
         self,
         *,
         bundle: GeneratedTextBundle,
-        candidate: object,
+        candidate: LexicalCardCandidate,
         seen_sentences: set[str] | None = None,
         source_type: str | None = None,
-        deck_language: SupportedLanguage | None = None,
+        deck_language: SupportedLanguage,
         job_id: str | None = None,
         item_key: str | None = None,
         rate_limiter: RateLimiter | None = None,
@@ -164,6 +169,7 @@ class RegenerateTextItemService:
             definitions_html=getattr(candidate, "definitions_html"),
             definition_language=getattr(candidate, "definition_language", None),
             disallowed_sentence_texts=set(seen_sentences or set()),
+            **({"require_study_form": True} if requires_study_form(candidate, deck_language, profile.source_type) else {}),
             require_translation=(profile.requires_translation_validation
                                  and bundle.sentence.target_language != bundle.translation.target_language),
             min_sentence_tokens=profile.min_sentence_tokens,

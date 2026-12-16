@@ -11,7 +11,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from multilang.domain.definitions import DefinitionConsistencyRequest, DefinitionConsistencyVerdict
-from multilang.domain.sentence_curriculum import SentenceCurriculum
+from multilang.domain.highlights import highlight_target_pattern
 from multilang.domain.korean import (
     KOREAN_LANGUAGE_CODE,
     KoreanAnalyzerFingerprint,
@@ -21,6 +21,7 @@ from multilang.domain.korean import (
     KoreanTextError,
     canonicalize_korean,
 )
+from multilang.domain.sentence_curriculum import SentenceCurriculum
 from multilang.domain.text_quality import (
     ConfidenceLabel,
     ValidationFlag,
@@ -178,6 +179,13 @@ class TextValidationResult(BaseModel):
     confidence_score: float = Field(ge=0.0, le=1.0)
     confidence_label: ConfidenceLabel
 
+    @property
+    def needs_text_repair(self) -> bool:
+        """An unavailable checker requires revalidation, not a new example."""
+        return self.validation_status is ValidationStatus.FAILED and not any(
+            flag.code is ValidationFlagCode.DEFINITION_CHECK_UNAVAILABLE for flag in self.validation_flags
+        )
+
 
 @dataclass(slots=True)
 class _ValidationContext:
@@ -230,6 +238,7 @@ class TextValidationService:
         uncertainty_notes: list[str] | None = None,
         disallowed_sentence_texts: set[str] | None = None,
         require_translation: bool = True,
+        require_study_form: bool = False,
         min_sentence_tokens: int | None = None,
         max_sentence_tokens: int | None = None,
         korean_identity: KoreanLexicalIdentity | None = None,
@@ -253,14 +262,21 @@ class TextValidationService:
         )
         flags: list[ValidationFlag] = []
 
-        self._check_target_form(
-            flags,
-            context=context,
-            display_form=display_form,
-            lemma=lemma,
-            korean_identity=korean_identity,
-            japanese_reading=japanese_reading,
-        )
+        if (require_study_form and context.target_language == "de"
+                and not highlight_target_pattern(display_form).search(context.sentence_text)):
+            flags.append(ValidationFlag(
+                code=ValidationFlagCode.MISSING_TARGET_LEMMA,
+                detail="German vocabulary highlights require the exact study form",
+            ))
+        else:
+            self._check_target_form(
+                flags,
+                context=context,
+                display_form=display_form,
+                lemma=lemma,
+                korean_identity=korean_identity,
+                japanese_reading=japanese_reading,
+            )
         if sentence_curriculum is None:
             self._check_sentence_length(
                 flags,
@@ -292,7 +308,7 @@ class TextValidationService:
                 )
 
         if not flags and self.require_definition_consistency and context.target_language not in {"ko", "la"}:
-            decision = "uncertain"
+            decision = None
             try:
                 if self.definition_consistency_checker is not None:
                     request = DefinitionConsistencyRequest(
@@ -306,8 +322,13 @@ class TextValidationService:
                     verdict = self.definition_consistency_checker(request, **call_context)
                     decision = DefinitionConsistencyVerdict.model_validate(verdict).decision
             except Exception:
-                decision = "uncertain"
-            if decision != "consistent":
+                decision = None
+            if decision is None:
+                flags.append(ValidationFlag(
+                    code=ValidationFlagCode.DEFINITION_CHECK_UNAVAILABLE,
+                    detail="definition check unavailable; revalidate the saved sentence",
+                ))
+            elif decision != "consistent":
                 flags.append(ValidationFlag(
                     code=ValidationFlagCode.DEFINITION_MISMATCH,
                     detail="definition/example sense mismatch" if decision == "mismatch" else "definition/example consistency requires review",
