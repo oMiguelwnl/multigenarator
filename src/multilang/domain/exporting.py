@@ -121,6 +121,35 @@ def build_export_note_guid(identity: ExportCardIdentity) -> str:
     return sha256(identity.stable_guid_input().encode("utf-8")).hexdigest()[:32]
 
 
+def match_highlight_guids(
+    current: list["ExportCardRow"], previous: list["ExportCardRow"], *,
+    current_senses: dict[str, str] | None = None, previous_senses: dict[str, str] | None = None,
+) -> list["ExportCardRow"]:
+    """Explicit update only. Never infer equivalence from surface spelling alone."""
+    def key(row: "ExportCardRow", senses: dict[str, str] | None):
+        identity = row.identity
+        if identity.source_type != "kindle-highlights" or identity.language != SupportedLanguage.DE:
+            raise ValueError("Only German highlight updates are supported")
+        sense = (senses or {}).get(identity.item_key)
+        # Legacy snapshots have no sense ID. A changed definition needs explicit review.
+        return identity.item_key, identity.lemma_key, row.word, sense, None if sense else row.definitions
+
+    old = {key(row, previous_senses): row.note_guid for row in previous}
+    if not old or len(old) != len(previous) or len(set(old.values())) != len(old):
+        raise ValueError("Missing or ambiguous previous highlight snapshots")
+    result = []
+    matched = 0
+    for row in current:
+        guid = old.get(key(row, current_senses))
+        if guid:
+            matched += 1
+            row = row.model_copy(update={"note_guid": guid})
+        result.append(row)
+    if not matched or len({row.note_guid for row in result}) != len(result):
+        raise ValueError("Missing or ambiguous highlight identity match")
+    return result
+
+
 class ExportCardRow(BaseModel):
     model_config = ConfigDict(populate_by_name=True, frozen=True)
 

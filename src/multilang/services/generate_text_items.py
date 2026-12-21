@@ -487,6 +487,8 @@ class GenerateTextItemsService:
         rate_limiter: RateLimiter | None = None,
         repair_only: bool = False,
         concurrency: int = 1,
+        accepted_callback: Callable | None = None,
+        on_text_done: Callable[[], None] | None = None,
     ) -> GenerateTextItemsResult:
         if max_items is not None and max_items < 1:
             raise ValueError("max_items must be greater than or equal to 1")
@@ -496,17 +498,20 @@ class GenerateTextItemsService:
             )
         lease_context = getattr(self.text_repository, "generation_lease", None)
         with lease_context(job_id) if callable(lease_context) else nullcontext():
-            return self._execute_sequential(
+            result = self._execute_sequential(
                 job_id=job_id, deck_language=deck_language, missing_only=missing_only,
                 max_items=max_items, progress_callback=progress_callback,
-                rate_limiter=rate_limiter, repair_only=repair_only,
+                rate_limiter=rate_limiter, repair_only=repair_only, accepted_callback=accepted_callback,
             )
+            if on_text_done is not None:
+                on_text_done()
+            return result
 
     def _execute_sequential(
         self, *, job_id: str, deck_language: SupportedLanguage,
         missing_only: bool, max_items: int | None,
         progress_callback: GenerateTextProgressCallback | None,
-        rate_limiter: RateLimiter | None, repair_only: bool,
+        rate_limiter: RateLimiter | None, repair_only: bool, accepted_callback: Callable | None,
     ) -> GenerateTextItemsResult:
 
         started_at = monotonic()
@@ -648,6 +653,7 @@ class GenerateTextItemsService:
                     highlight_context=highlight_context,
                     rate_limiter=rate_limiter,
                     job_id=job_id,
+                    **({"item_key": item_key} if isinstance(self.text_generation_service, TextGenerationService) else {}),
                 )
                 validation = None
                 generation_status = TextGenerationStatus.GENERATED
@@ -723,6 +729,7 @@ class GenerateTextItemsService:
                 )
 
             record = self._build_record(
+                study_form=requires_study_form(lexical_candidate, deck_language, source_type),
                 job_id=job_id,
                 item_key=item_key,
                 lexical_candidate_id=candidate_id,
@@ -754,6 +761,8 @@ class GenerateTextItemsService:
             result.processed_item_keys.append(item_key)
             if record.review_status is ReviewStatus.ACCEPTED:
                 result.accepted_items += 1
+                if accepted_callback is not None:
+                    accepted_callback(record, lexical_candidate, source_type)
             else:
                 result.review_required_items += 1
             if item_key in missing_item_keys:
@@ -800,7 +809,10 @@ class GenerateTextItemsService:
             lemma=candidate.lemma,
             definitions_html=candidate.definitions_html,
             definition_language=candidate.definition_language,
-            disallowed_sentence_texts=set(seen_sentences or set()),
+            disallowed_sentence_texts=(
+                seen_sentences if type(self.text_validation_service) is TextValidationService and seen_sentences
+                else set(seen_sentences or ())
+            ),
             require_translation=require_translation,
             **({"require_study_form": True} if requires_study_form(candidate, deck_language, source_profile.source_type) else {}),
             min_sentence_tokens=source_profile.min_sentence_tokens,
@@ -821,8 +833,8 @@ class GenerateTextItemsService:
             deck_language=deck_language,
         )
 
+    @staticmethod
     def _build_record(
-        self,
         *,
         job_id: str,
         item_key: str,
@@ -831,6 +843,7 @@ class GenerateTextItemsService:
         validation: TextValidationResult,
         generation_status: TextGenerationStatus,
         repair_attempt_count: int,
+        study_form: bool = False,
     ) -> TextQualityRecord:
         review_status = (
             ReviewStatus.ACCEPTED
@@ -841,6 +854,11 @@ class GenerateTextItemsService:
         if review_status is ReviewStatus.REVIEW_REQUIRED and validation.validation_flags:
             review_reason = validation.validation_flags[0].code.value
 
+        provenance = bundle.sentence.provenance
+        if study_form:
+            provenance = provenance.model_copy(update={
+                "metadata": {**provenance.metadata, "validation_policy": "de-highlight-v3"}
+            })
         return TextQualityRecord(
             job_id=job_id,
             item_key=item_key,
@@ -855,7 +873,7 @@ class GenerateTextItemsService:
             confidence_label=validation.confidence_label,
             validation_flags=validation.validation_flags,
             review_reason=review_reason,
-            sentence_provenance=bundle.sentence.provenance,
+            sentence_provenance=provenance,
             translation_provenance=bundle.translation.provenance,
         )
 
@@ -877,7 +895,7 @@ class GenerateTextItemsService:
         arguments = dict(candidate=candidate, deck_language=deck_language, source_type=source_type, job_id=job_id,
                          highlight_context=highlight_context, rate_limiter=rate_limiter)
         retry_bundle = (
-            repair(**arguments, rejected_bundle=generated_bundle,
+            repair(**arguments, item_key=item_key, rejected_bundle=generated_bundle,
                    rejection_codes=tuple(flag.code.value for flag in validation.validation_flags))
             if callable(repair)
             else self.text_generation_service.generate_bundle(**arguments)

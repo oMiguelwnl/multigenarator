@@ -6,10 +6,8 @@ from multilang.domain.jobs import JobStage, SupportedLanguage
 from multilang.domain.lexicon import LexicalCardCandidate
 from multilang.domain.source_profiles import get_source_profile
 from multilang.domain.text_quality import (
-    ReviewStatus,
     TextGenerationStatus,
     TextQualityRecord,
-    ValidationStatus,
 )
 from multilang.services.generate_text_items import GenerateTextItemsService
 from multilang.services.korean_frequency_ordering import require_candidate_frequency_ordering
@@ -89,7 +87,7 @@ class RegenerateTextItemService:
             regenerate = getattr(self.text_generation_service, "regenerate_bundle", None)
             generated_bundle = (
                 regenerate(candidate=candidate, deck_language=deck_language,
-                           job_id=job_id, rate_limiter=rate_limiter,
+                           job_id=job_id, item_key=item_key, rate_limiter=rate_limiter,
                            previous_sentence=existing_record.example_sentence or "", source_type=source_type)
                 if callable(regenerate)
                 else self.text_generation_service.generate_bundle(candidate=candidate, deck_language=deck_language)
@@ -113,7 +111,7 @@ class RegenerateTextItemService:
                 repair = getattr(self.text_generation_service, "repair_bundle", None)
                 generated_bundle = (
                     repair(candidate=candidate, deck_language=deck_language, source_type=source_type,
-                           job_id=job_id, rate_limiter=rate_limiter,
+                           job_id=job_id, item_key=item_key, rate_limiter=rate_limiter,
                            rejected_bundle=generated_bundle,
                            rejection_codes=tuple(flag.code.value for flag in validation.validation_flags))
                     if callable(repair)
@@ -130,8 +128,11 @@ class RegenerateTextItemService:
                     rate_limiter=rate_limiter,
                 )
 
-        regenerated_record = self._build_record(
-            existing_record=existing_record,
+        regenerated_record = GenerateTextItemsService._build_record(
+            job_id=existing_record.job_id,
+            item_key=existing_record.item_key,
+            lexical_candidate_id=existing_record.lexical_candidate_id,
+            study_form=requires_study_form(candidate, deck_language, source_type),
             bundle=generated_bundle,
             validation=validation,
             generation_status=generation_status,
@@ -168,7 +169,7 @@ class RegenerateTextItemService:
             lemma=getattr(candidate, "lemma"),
             definitions_html=getattr(candidate, "definitions_html"),
             definition_language=getattr(candidate, "definition_language", None),
-            disallowed_sentence_texts=set(seen_sentences or set()),
+            disallowed_sentence_texts=seen_sentences or set(),
             **({"require_study_form": True} if requires_study_form(candidate, deck_language, profile.source_type) else {}),
             require_translation=(profile.requires_translation_validation
                                  and bundle.sentence.target_language != bundle.translation.target_language),
@@ -179,42 +180,6 @@ class RegenerateTextItemService:
             item_key=item_key,
             rate_limiter=rate_limiter,
             **({"sentence_curriculum": curriculum} if curriculum is not None else {}),
-        )
-
-    def _build_record(
-        self,
-        *,
-        existing_record: TextQualityRecord,
-        bundle: GeneratedTextBundle,
-        validation: TextValidationResult,
-        generation_status: TextGenerationStatus,
-        repair_attempt_count: int,
-    ) -> TextQualityRecord:
-        review_status = (
-            ReviewStatus.ACCEPTED
-            if validation.validation_status is ValidationStatus.PASSED
-            else ReviewStatus.REVIEW_REQUIRED
-        )
-        review_reason = None
-        if review_status is ReviewStatus.REVIEW_REQUIRED and validation.validation_flags:
-            review_reason = validation.validation_flags[0].code.value
-
-        return TextQualityRecord(
-            job_id=existing_record.job_id,
-            item_key=existing_record.item_key,
-            lexical_candidate_id=existing_record.lexical_candidate_id,
-            example_sentence=bundle.sentence.text,
-            translation_text=bundle.translation.text,
-            generation_status=generation_status,
-            validation_status=validation.validation_status,
-            review_status=review_status,
-            repair_attempt_count=repair_attempt_count,
-            confidence_score=validation.confidence_score,
-            confidence_label=validation.confidence_label,
-            validation_flags=validation.validation_flags,
-            review_reason=review_reason,
-            sentence_provenance=bundle.sentence.provenance,
-            translation_provenance=bundle.translation.provenance,
         )
 
 

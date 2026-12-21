@@ -20,6 +20,10 @@ SAMPLE_SIZE = 40
 
 
 class SourcePreview(BaseModel):
+    lexical_distinct_forms: int | None = None
+    lexical_ready: int | None = None
+    lexical_missing: int | None = None
+    lexical_incomplete: int | None = None
     candidate_count: int
     highlight_count: int = 0
     duplicates: int
@@ -38,6 +42,30 @@ def _korean_resolver():
         lookup=LexicalLookup(data_dir=Settings().lexicon_data_dir),
         korean_morphology=KiwiKoreanMorphologyService(),
     )
+
+
+def _lexical_preview(candidates, language: SupportedLanguage) -> dict[str, int]:
+    from multilang.domain.lexicon import GroundingStatus
+    from multilang.services.lexical_grounding import LexicalGroundingService
+    from multilang.services.lexical_lookup import LexicalLookup
+    from multilang.settings import Settings
+
+    lookup = LexicalLookup(data_dir=Settings().lexicon_data_dir)
+    if not lookup.has_index(language_code=language.value):
+        return {}
+    service = LexicalGroundingService(lookup=lookup)
+    forms = set()
+    counts = dict(lexical_ready=0, lexical_missing=0, lexical_incomplete=0)
+    for candidate in candidates:
+        record = service.ground_highlight_candidate(language=language, candidate=candidate, support_language=None)
+        if record.grounding_status is GroundingStatus.GROUNDED:
+            counts["lexical_ready"] += 1
+            forms.add(record.display_form)
+        elif record.warning_code == "highlight_grounding_missing":
+            counts["lexical_missing"] += 1
+        else:
+            counts["lexical_incomplete"] += 1
+    return {**counts, "lexical_distinct_forms": len(forms)}
 
 
 def _preview_highlights(
@@ -62,6 +90,8 @@ def _preview_highlights(
     if not result.candidates:
         raise HTTPException(422, "Nenhuma palavra reconhecida. Confira o idioma e o modo escolhido.")
     return SourcePreview(
+        **(_lexical_preview(result.candidates, language)
+           if language is SupportedLanguage.DE and mode is HighlightInputMode.VOCABULARY else {}),
         candidate_count=len(result.candidates),
         highlight_count=len(parsed.highlights),
         duplicates=result.duplicate_count,

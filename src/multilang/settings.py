@@ -109,6 +109,9 @@ class Settings(BaseSettings):
     default_retry_attempts: int = 2
     frequency_assets_dir: Path = Path("assets/frequency")
     frequency_list_version: str = "v1"
+    highlight_de_candidates: Literal["single", "dual", "on_repair"] = "dual"
+    highlight_audio_workers: int = Field(default=1, ge=1, le=2)
+    highlight_overlap_audio: bool = False
     provider_retry_base_delay_seconds: float = 1.0
     provider_retry_max_delay_seconds: float = 30.0
     provider_retry_jitter_ratio: float = 0.1

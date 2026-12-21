@@ -117,7 +117,7 @@ def _process_claim(database_url, ready, release, output):
 
 
 def test_claims_are_exclusive_across_sqlite_processes(engine):
-    context = get_context("fork")
+    context = get_context("spawn")
     ready, release, output = context.Event(), context.Event(), context.Queue()
     processes = [context.Process(target=_process_claim, args=(str(engine.url), ready, release, output)) for _ in range(2)]
     for process in processes:

@@ -33,6 +33,7 @@ class DefinitionEvidence(SourceDefinitionSense):
 
 
 class DefinitionConsistencyRequest(DefinitionModel):
+    study_form: bool = Field(default=False, exclude_if=lambda value: not value)
     lemma: str = Field(min_length=1, max_length=512)
     display_form: str = Field(min_length=1, max_length=512)
     source_language: str = Field(min_length=2, max_length=16)
@@ -45,6 +46,18 @@ class DefinitionConsistencyRequest(DefinitionModel):
     source_meaning_language: str | None = Field(
         default=None, min_length=2, max_length=16, exclude_if=lambda value: value is None
     )
+
+
+class GermanExampleAssessment(DefinitionModel):
+    sense: Literal["consistent", "mismatch", "uncertain"]
+    part_of_speech: Literal["consistent", "mismatch", "uncertain"]
+    grammar: Literal["consistent", "mismatch", "uncertain"]
+
+    def verdict(self) -> "DefinitionConsistencyVerdict":
+        decisions = self.model_dump().values()
+        return DefinitionConsistencyVerdict(decision=(
+            "mismatch" if "mismatch" in decisions else "uncertain" if "uncertain" in decisions else "consistent"
+        ))
 
 
 class DefinitionConsistencyVerdict(DefinitionModel):

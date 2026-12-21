@@ -377,6 +377,8 @@ def register_commands(cli: typer.Typer, dependencies: Dependencies) -> None:
                 typer.echo(f"audio_reused_items={text_result.audio_reused_items}")
                 typer.echo(f"fallback_audio_items={text_result.fallback_audio_items}")
                 typer.echo(f"failed_audio_items={text_result.failed_audio_items}")
+                if getattr(text_result, "throttled_audio_items", 0):
+                    typer.echo(f"throttled_audio_items={text_result.throttled_audio_items}")
                 dependencies._print_review_report(
                     dependencies._build_review_report(
                         resolved_service,
@@ -432,6 +434,9 @@ def register_commands(cli: typer.Typer, dependencies: Dependencies) -> None:
             str | None,
             typer.Option("--deck-name", help="Optional deck name override for exported artifacts."),
         ] = None,
+        update_from_job: Annotated[
+            str | None, typer.Option("--update-from-job", help="Reuse matching German highlight note IDs from this job.")
+        ] = None,
         refresh_snapshots: Annotated[
             bool,
             typer.Option("--refresh-snapshots", help="Rebuild card_exports before writing the artifact."),
@@ -456,6 +461,7 @@ def register_commands(cli: typer.Typer, dependencies: Dependencies) -> None:
                 output_dir=target_output_dir,
                 deck_name=deck_name,
                 refresh_snapshots=refresh_snapshots,
+                **({"update_from_job": update_from_job} if update_from_job else {}),
                 allow_partial=allow_partial,
             )
         except ValueError as exc:

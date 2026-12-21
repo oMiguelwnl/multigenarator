@@ -44,7 +44,9 @@ from multilang.services.provider_response_cache import (
 )
 from multilang.services.provider_retry import (
     ProviderCircuitBreaker,
+    ProviderCircuitOpenError,
     ProviderRetryContext,
+    ProviderRetryError,
     retry_provider_call,
 )
 from multilang.services.rate_limit import RateLimiter
@@ -334,6 +336,7 @@ class TranslationFidelityResult(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
     verdict: TranslationFidelityVerdict
+    estimated_cost: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     input_tokens: int | None = Field(default=None, ge=0, le=2**31 - 1, strict=True)
     output_tokens: int | None = Field(default=None, ge=0, le=2**31 - 1, strict=True)
     total_tokens: int | None = Field(default=None, ge=0, le=2**31 - 1, strict=True)
@@ -343,7 +346,7 @@ class TranslationFidelityResult(BaseModel):
         return self.verdict.decision
 
     @property
-    def provenance(self) -> dict[str, int]:
+    def provenance(self) -> dict[str, int | float]:
         return self.model_dump(exclude={"verdict"}, exclude_none=True)
 
 
@@ -428,6 +431,7 @@ class TextGenerationService:
         job_id: str | None = None,
         korean_selector_attempt: KoreanSelectorAttemptContext | None = None,
         private_context_request: PrivateContextDisclosureRequest | None = None,
+        item_key: str | None = None,
         repair_context: SentenceRepairContext | None = None,
     ) -> GeneratedTextBundle:
         if _requires_korean_private_context(
@@ -456,7 +460,7 @@ class TextGenerationService:
             )
             if rate_limiter is not None:
                 rate_limiter.wait()
-            sentence_result = self._generate_sentence(sentence_request, job_id=job_id, item_key=candidate.lemma_key)
+            sentence_result = self._generate_sentence(sentence_request, job_id=job_id, item_key=item_key or candidate.lemma_key)
 
         translation_request = SentenceTranslationRequest.from_sentence(
             sentence_result=sentence_result,
@@ -477,13 +481,13 @@ class TextGenerationService:
         rejected_bundle: GeneratedTextBundle, rejection_codes: tuple[str, ...],
         source_type: str | None = None, highlight_context: str | None = None,
         rate_limiter: RateLimiter | None = None,
-        job_id: str | None = None,
+        job_id: str | None = None, item_key: str | None = None,
     ) -> GeneratedTextBundle:
         if deck_language is SupportedLanguage.KO:
             raise ValueError("Korean repairs require the identity-bound Korean selector")
         return self.generate_bundle(
             candidate=candidate, deck_language=deck_language, source_type=source_type,
-            highlight_context=highlight_context, rate_limiter=rate_limiter, job_id=job_id,
+            highlight_context=highlight_context, rate_limiter=rate_limiter, job_id=job_id, item_key=item_key,
             repair_context=SentenceRepairContext(
                 rejected_sentence=rejected_bundle.sentence.text[:4000],
                 rejection_codes=tuple(dict.fromkeys(rejection_codes))[:16] or ("validation_failed",),
@@ -492,14 +496,14 @@ class TextGenerationService:
 
     def regenerate_bundle(
         self, *, candidate: LexicalCardCandidate, deck_language: SupportedLanguage,
-        previous_sentence: str, source_type: str | None = None,
+        previous_sentence: str, source_type: str | None = None, item_key: str | None = None,
         job_id: str | None = None, rate_limiter: RateLimiter | None = None,
     ) -> GeneratedTextBundle:
         if deck_language is SupportedLanguage.KO:
             raise ValueError("Korean regeneration requires the identity-bound Korean selector")
         return self.generate_bundle(
             candidate=candidate, deck_language=deck_language, source_type=source_type,
-            job_id=job_id, rate_limiter=rate_limiter,
+            job_id=job_id, rate_limiter=rate_limiter, item_key=item_key,
             repair_context=SentenceRepairContext(
                 rejected_sentence=previous_sentence[:4000], rejection_codes=("manual_regeneration",),
             ),
@@ -697,7 +701,11 @@ class TextGenerationService:
             return DefinitionConsistencyVerdict(decision="uncertain")
         key = _cache_key_for_request(
             "definition_consistency", request, adapter=self._sentence_adapter,
-            prompt_version="definition-consistency-de-v2" if request.source_language == "de" else "definition-consistency-v1",
+            prompt_version=(
+                "definition-consistency-de-v3" if request.study_form and request.source_language == "de"
+                else "definition-consistency-de-v2" if request.source_language == "de"
+                else "definition-consistency-v1"
+            ),
         )
         if self._provider_cache is not None:
             cached = self._provider_cache.get(key)
@@ -732,7 +740,7 @@ class TextGenerationService:
         if request.source_type == "kindle-highlights":
             prompt_version += "/highlight-short-sentence-v1"
             if request.require_study_form:
-                prompt_version += "/de-surface-v4"
+                prompt_version += "/de-surface-v5/" + getattr(self._sentence_adapter, "highlight_strategy", "single")
         elif request.source_type == "word-list":
             prompt_version += "/word-list-short-sentence-v1"
         key = _cache_key_for_request("sentence", request, adapter=self._sentence_adapter, prompt_version=prompt_version)
@@ -1003,6 +1011,9 @@ class TextGenerationService:
                 call_logger=self._provider_call_logger,
                 success_attempt_callback=record_success_attempt,
             )
+        except (ProviderCircuitOpenError, ProviderRetryError):
+            # The retry boundary already recorded each attempted call or local block.
+            raise
         except Exception as exc:
             self._log_provider_call(
                 operation=logged_operation,
@@ -1013,8 +1024,9 @@ class TextGenerationService:
                 status="failure",
                 latency_ms=_elapsed_ms(started),
                 error_code=type(exc).__name__,
-                error_summary=str(exc),
+                error_summary=type(exc).__name__,
                 prompt_hash=prompt_hash,
+                **getattr(exc, "provider_usage", {}),
                 **telemetry,
             )
             raise

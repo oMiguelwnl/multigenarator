@@ -210,6 +210,13 @@ def _payload(
             "audio": _string_counter(audio_providers),
         },
         "provider_calls": telemetry,
+        "provider_coverage": _provider_denominators(provider_call_records),
+        "validation_policies": dict(Counter(
+            (getattr(getattr(record, "sentence_provenance", None), "metadata", {}) or {}).get(
+                "validation_policy", "unversioned"
+            ) for record in text_records
+        )),
+        "provider_attempts": sum(row.get("calls", 0) - row.get("circuit_open_blocks", 0) for row in telemetry),
         "gates": {
             "passed": gate_result.passed,
             "partial": gate_result.partial,
@@ -381,7 +388,7 @@ def _korean_markdown(payload: dict[str, Any]) -> str:
             f"provider:{row.get('provider')} operation:{row.get('operation')} status:{row.get('status')} "
             f"calls:{row.get('calls')} retries:{row.get('retry_attempts')} "
             f"latency_ms_total:{row.get('latency_ms_total')} tokens:{row.get('total_tokens')} "
-            f"cost:{row.get('estimated_cost')} fallbacks:{row.get('fallback_count')}"
+            f"cost:{row.get('estimated_cost') if row.get('estimated_cost') is not None else 'unavailable'} fallbacks:{row.get('fallback_count')}"
         )
     lines.append("")
     return "\n".join(lines)
@@ -430,7 +437,7 @@ def _markdown(payload: dict[str, Any]) -> str:
             f"provider:{row.get('provider')} operation:{row.get('operation')} status:{row.get('status')} "
             f"calls:{row.get('calls')} retries:{row.get('retry_attempts')} "
             f"latency_ms_total:{row.get('latency_ms_total')} avg:{row.get('latency_ms_avg')} p95:{row.get('latency_ms_p95')} "
-            f"tokens:{row.get('total_tokens')} cost:{row.get('estimated_cost')} "
+            f"tokens:{row.get('total_tokens')} cost:{row.get('estimated_cost') if row.get('estimated_cost') is not None else 'unavailable'} "
             f"fallbacks:{row.get('fallback_count')} circuit_blocks:{row.get('circuit_open_blocks')}"
         )
     lines.extend([""])

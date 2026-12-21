@@ -80,9 +80,13 @@ class ProductionRequest(BaseModel):
         return self
 
 
+RepairAction = Literal["repair", "audio", "export", "partial"]
+
+
 class RepairRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: UUID
+    action: RepairAction = "repair"
 
 
 class ProductionProgress(BaseModel):
@@ -91,6 +95,7 @@ class ProductionProgress(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
     startedAt: datetime = Field(default_factory=lambda: datetime.now(UTC))
     repairing: bool = False
+    throttledAudio: int = 0
     total: int = 0
     processed: int = 0
     accepted: int = 0
@@ -147,7 +152,7 @@ class ProductionProgress(BaseModel):
         counters = {"imported_highlights": "imported", "duplicate_candidates": "duplicates",
                     "blocked_candidates": "excluded", "planned_cards": "total", "grounded_candidates": "total",
                     "audio_processed_items": "audio", "audio_reused_items": "reusedAudio",
-                    "failed_audio_items": "failedAudio"}
+                    "failed_audio_items": "failedAudio", "throttled_audio_items": "throttledAudio"}
         if key in counters and value.isdecimal() and len(value) <= 12:
             setattr(self, counters[key], int(value))
         return False
@@ -281,11 +286,13 @@ class ProductionService:
                 lease.close()
                 raise
 
-    def repair(self, id: UUID, attempt: UUID) -> _Receipt:
+    def repair(self, id: UUID, attempt: UUID, action: RepairAction = "repair") -> _Receipt:
         with self._lock:
             row = self._read(id)
             if attempt in row.repairIds:
                 return row
+            if action != "repair" and (row.kind != "highlights" or row.language != "de"):
+                raise HTTPException(422, "Retomada por etapa disponível para destaques em alemão.")
             if row.status != "failed" or not row.jobId:
                 raise HTTPException(409, "A produção não possui um trabalho corrigível.")
             lease = self._try_lease()
@@ -301,7 +308,7 @@ class ProductionService:
                     raise HTTPException(409, "A situação da produção mudou. Atualize a página.")
                 row.repairIds.append(attempt)
                 self._set(row, status="queued", stage="Fila", message="Aguardando correção.", progress=None)
-                self._pool.submit(self._execute, row.model_copy(), None, lease)
+                self._pool.submit(self._execute, row.model_copy(), None, lease, action)
                 return row
             except BaseException:
                 lease.close()
@@ -325,7 +332,7 @@ class ProductionService:
         for extension in ("txt", "html", "htm"):
             (self.state / str(id) / f"source.{extension}").unlink(missing_ok=True)
 
-    def _execute(self, row: _Receipt, req: ProductionRequest | None, lease) -> None:
+    def _execute(self, row: _Receipt, req: ProductionRequest | None, lease, action: RepairAction = "repair") -> None:
         output = self.exports / str(row.id)
         failure = "Confira a conexão com o banco, os provedores e os dados do idioma."
         with lease:
@@ -350,10 +357,12 @@ class ProductionService:
                         last_save = now
 
                 if req is None:
-                    self._set(row, status="running", stage="Correção", message="Corrigindo itens pendentes.")
-                    self._run_command(["repair-text", "--job-id", str(row.jobId)], observe)
-                    self._set(row, stage="Áudio", message="Sintetizando áudios ausentes.")
-                    self._run_command(["synthesize-audio", "--job-id", str(row.jobId), "--missing-only"], observe)
+                    if action == "repair":
+                        self._set(row, status="running", stage="Correção", message="Corrigindo itens pendentes.")
+                        self._run_command(["repair-text", "--job-id", str(row.jobId)], observe)
+                    if action in {"repair", "audio"}:
+                        self._set(row, status="running", stage="Áudio", message="Sintetizando áudios ausentes.")
+                        self._run_command(["synthesize-audio", "--job-id", str(row.jobId), "--missing-only"], observe)
                 elif req.kind in GENERIC:
                     self._set(row, status="running", stage="Vocabulário", message="Preparando a fonte.")
                     args = ["generate", "--language", req.language.value, "--source", req.kind]
@@ -375,6 +384,29 @@ class ProductionService:
                     if not row.jobId:
                         raise ValueError("CLI did not identify the generated job")
 
+                if row.kind == "highlights" and row.language == "de" and row.progress and row.progress.failedAudio:
+                    progress = row.progress
+                    if req is not None and progress.throttledAudio == progress.failedAudio:
+                        self._set(row, stage="Áudio", message="Recuperando gravações após limite do provedor.")
+                        before = (progress.audio or 0) - progress.failedAudio
+                        complete_pairs = progress.pairs
+                        reused = progress.reusedAudio
+                        expected = progress.failedAudio
+                        previous_syntheses = progress.syntheses
+                        progress.repairing = True
+                        progress.audio = None
+                        progress.pairs = progress.syntheses = progress.reusedAudio = 0
+                        self._run_command(["synthesize-audio", "--job-id", str(row.jobId), "--missing-only"], observe)
+                        progress.failedAudio += max(0, expected - (progress.audio or 0))
+                        progress.audio = before + (progress.audio or 0)
+                        progress.repairing = False
+                        progress.syntheses += previous_syntheses
+                        progress.pairs += complete_pairs
+                        progress.reusedAudio += reused
+                        progress.perCard = 2
+                    if progress.failedAudio:
+                        failure = f"Faltam {progress.failedAudio} gravações. Retome a produção para recuperar as pendências."
+                        raise ValueError("incomplete audio")
                 self._set(row, status="running", stage="Exportação", message="Validando o pacote Anki.")
                 failure = "Confira as pendências do conteúdo, do áudio e do inventário desta modalidade."
                 if row.kind in GENERIC:
@@ -382,6 +414,8 @@ class ProductionService:
                             "--output-dir", str(output), "--deck-name", row.name]
                     if req is None:
                         args.append("--refresh-snapshots")
+                    if action == "partial":
+                        args.append("--allow-partial")
                 else:
                     args = self._special_export(row, output)
                 summary: dict[str, str] = {}
@@ -393,7 +427,8 @@ class ProductionService:
 
                 self._run_command(args, observe_export)
                 package = self._package(row)
-                if int(summary.get("card_count", 0)) <= 0 or summary.get("export_status") == "partial":
+                partial = summary.get("export_status") == "partial"
+                if int(summary.get("card_count", 0)) <= 0 or (partial and action != "partial"):
                     raise ValueError("incomplete export")
                 if args[0] == "korean-foundations":
                     if summary.get("export_status") != "written":
@@ -402,8 +437,9 @@ class ProductionService:
                     raise ValueError("unexpected artifact path")
                 if row.progress:
                     row.progress.exported = int(summary["card_count"])
-                self._set(row, status="completed", stage="Resultado", canDownload=True,
-                          message="Pacote Anki disponível para revisão.")
+                self._set(row, status="completed", stage="Resultado parcial" if partial else "Resultado",
+                          canDownload=True, message=("Pacote parcial com os cartões aprovados. Pendências excluídas."
+                                                    if partial else "Pacote Anki disponível para revisão."))
             except Exception:
                 self._set(row, status="failed", canDownload=False, message=failure)
 
@@ -460,6 +496,6 @@ def production_router(jobs: ProductionService) -> APIRouter:
 
     @router.post("/{id}/repair", status_code=202, response_model=Production)
     def repair(id: UUID, payload: RepairRequest):
-        return jobs.repair(id, payload.id)
+        return jobs.repair(id, payload.id, payload.action)
 
     return router

@@ -192,6 +192,12 @@ def retry_provider_call(
         except Exception as exc:  # noqa: BLE001 - provider adapters expose heterogeneous errors.
             classification = classify_provider_error(exc)
             if not is_temporary_provider_error(exc):
+                # A probe must always release its reservation, including invalid replies.
+                if context is not None and circuit_breaker is not None and circuit_breaker.state_for(context) == "half_open":
+                    if classification == "invalid_response":
+                        circuit_breaker.record_success(context)
+                    else:
+                        circuit_breaker.record_failure(context, now=monotonic_clock())
                 raise
             last_error = exc
             _log_retry_event(

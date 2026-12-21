@@ -4,6 +4,10 @@ import { studioApi } from './studio-api';
 
 type Preview = {
   candidate_count: number;
+  lexical_distinct_forms?: number | null;
+  lexical_ready?: number | null;
+  lexical_missing?: number | null;
+  lexical_incomplete?: number | null;
   highlight_count: number;
   duplicates: number;
   ignored: number;
@@ -56,6 +60,15 @@ export function ImportPreview({ file, kind, language, mode, onReady }: Props) {
     {result.excerpts.length > 0 && <details><summary>Trechos lidos do Kindle</summary><ul>
       {result.excerpts.map((text, index) => <li key={index}>{text}</li>)}
     </ul></details>}
+    {kind === 'highlights' && language === 'de' && mode === 'vocabulary' && (
+      result.lexical_ready == null
+        ? <p>Índice alemão indisponível. A cobertura lexical ainda não pôde ser estimada.</p>
+        : <div>
+            <p>O índice local cobre {result.lexical_ready} entradas, com {result.lexical_distinct_forms} formas distintas.</p>
+            <p>{result.lexical_missing} sem correspondência única · {result.lexical_incomplete} com dados incompletos</p>
+            {result.lexical_ready !== result.lexical_distinct_forms && <p>Algumas entradas têm a mesma grafia. Confira os sentidos antes de unificá-las.</p>}
+          </div>
+    )}
     {result.items.length > 0 && <details open><summary>Palavras e expressões ({result.items.length} de {result.candidate_count})</summary>
       <p className="file-preview">{result.items.join(' · ')}</p></details>}
     {kind === 'highlights' && language === 'ko' && <p className="field-note">Para destaques em coreano, a prévia exibe apenas as contagens.</p>}

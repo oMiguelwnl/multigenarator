@@ -527,3 +527,50 @@ def test_reusable_sentence_requires_its_display_text_to_match() -> None:
     existing.display_text = "A stale sentence."
 
     assert not _can_reuse_asset(prepared, existing)
+
+
+@pytest.mark.parametrize("overlap", [False, True])
+def test_highlight_worker_window_keeps_writes_on_caller(overlap):
+    from threading import Barrier, get_ident
+    from types import SimpleNamespace
+
+    from multilang.services.azure_speech_adapter import AzureSpeechAdapter
+    from multilang.settings import Settings
+
+    caller = get_ident()
+    barrier = Barrier(2, timeout=4)
+    logged = []
+
+    class Worker(FakeAudioSynthesisService):
+        settings = Settings(_env_file=None, highlight_audio_workers=2, highlight_overlap_audio=True)
+        adapter = AzureSpeechAdapter(settings)
+        provider_call_logger = SimpleNamespace(insert=lambda event: logged.append((get_ident(), event)))
+
+        def synthesize_prepared_asset(self, asset):
+            assert get_ident() != caller
+            barrier.wait()
+            self.provider_call_logger.insert(asset.asset_kind)
+            return super().synthesize_prepared_asset(asset)
+
+    text = make_text_record(item_key="alpha", review_status=ReviewStatus.ACCEPTED)
+    candidate = make_candidate(item_key="alpha", source_type="kindle-highlights")
+    def asset(kind):
+        return make_asset(item_key="alpha", asset_kind=kind, status=AudioSynthesisStatus.PENDING)
+
+    service = GenerateAudioItemsService(
+        job_repository=FakeJobRepository(),
+        lexical_repository=FakeLexicalRepository(candidates={"alpha": candidate}),
+        text_repository=FakeTextRepository(accepted_records=[text]),
+        audio_repository=FakeAudioRepository(),
+        audio_synthesis_service=Worker(prepared={"alpha": AudioSynthesisBundle(
+            word_asset=asset(AudioAssetKind.WORD), sentence_asset=asset(AudioAssetKind.SENTENCE))}),
+    )
+    if overlap:
+        with service.highlight_window(SupportedLanguage.DE, overlap=True) as window:
+            window.accept(text, candidate, "kindle-highlights")
+            assert not logged
+        result = window.result
+    else:
+        result = service.execute(job_id="job-1", deck_language=SupportedLanguage.DE)
+    assert result.processed_items == 2
+    assert logged == [(caller, AudioAssetKind.WORD), (caller, AudioAssetKind.SENTENCE)]

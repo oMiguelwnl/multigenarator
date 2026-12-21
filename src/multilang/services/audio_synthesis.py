@@ -30,7 +30,10 @@ from multilang.services.audio_voice_registry import (
 )
 from multilang.services.provider_retry import (
     ProviderCircuitBreaker,
+    ProviderCircuitOpenError,
     ProviderRetryContext,
+    ProviderRetryError,
+    classify_provider_error,
     retry_provider_call,
     safe_provider_error_summary,
 )
@@ -199,14 +202,15 @@ class AudioSynthesisService:
                 success_attempt_callback=record_success_attempt,
             )
         except Exception as exc:
-            self._log_provider_call(
-                prepared_asset=prepared_asset,
-                status="failure",
-                latency_ms=_elapsed_ms(started),
-                error_code=type(exc).__name__,
-                error_summary=safe_provider_error_summary(exc),
-            )
-            return self._build_record(
+            if not isinstance(exc, (ProviderCircuitOpenError, ProviderRetryError)):
+                self._log_provider_call(
+                    prepared_asset=prepared_asset,
+                    status="failure",
+                    latency_ms=_elapsed_ms(started),
+                    error_code=type(exc).__name__,
+                    error_summary=safe_provider_error_summary(exc),
+                )
+            failed = self._build_record(
                 job_id=prepared_asset.job_id,
                 item_key=prepared_asset.item_key,
                 asset_kind=prepared_asset.asset_kind,
@@ -220,6 +224,13 @@ class AudioSynthesisService:
                 status=AudioSynthesisStatus.FAILED,
                 fallback_used=prepared_asset.provenance.fallback_used,
             )
+
+            # Only a rejected request or a local circuit block is safe to replay.
+            cause = exc.__cause__ or exc
+            if (isinstance(exc, ProviderCircuitOpenError) and exc.__cause__ is None
+                    or classify_provider_error(cause) == "rate_limited"):
+                return failed.model_copy(update={"retryable_throttle": True})
+            return failed
 
         media_info = self._inspect_media(expected_path=output_path, response=response)
         if media_info is None:

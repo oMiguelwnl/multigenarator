@@ -137,6 +137,7 @@ class RuntimeTextResult:
     audio_reused_items: int = 0
     fallback_audio_items: int = 0
     failed_audio_items: int = 0
+    throttled_audio_items: int = 0
 
 
 @dataclass(slots=True)
@@ -375,16 +376,23 @@ class RuntimeGenerateService(IngestLexicalItemsService):
         synthesize_audio: bool = True,
         concurrency: int = 1,
     ) -> RuntimeTextResult:
-        result = self.generate_text_items_service.execute(
-            job_id=job_id,
-            deck_language=deck_language,
-            missing_only=missing_only,
-            max_items=max_items,
-            progress_callback=progress_callback,
-            rate_limiter=rate_limiter,
-            repair_only=repair_only,
-            concurrency=concurrency,
-        )
+        from contextlib import nullcontext
+
+        overlap = (synthesize_audio and deck_language is SupportedLanguage.DE and not repair_only
+                   and getattr(self.settings, "highlight_overlap_audio", False))
+        with (self.generate_audio_items_service.highlight_window(deck_language, overlap=True)
+              if overlap else nullcontext()) as window:
+            result = self.generate_text_items_service.execute(
+                job_id=job_id,
+                deck_language=deck_language,
+                missing_only=missing_only,
+                max_items=max_items,
+                progress_callback=progress_callback,
+                rate_limiter=rate_limiter,
+                repair_only=repair_only,
+                concurrency=concurrency,
+                **({"accepted_callback": window.accept, "on_text_done": window.finish} if window else {}),
+            )
         if not synthesize_audio:
             return RuntimeTextResult(
                 processed_items=result.processed_items,
@@ -392,11 +400,15 @@ class RuntimeGenerateService(IngestLexicalItemsService):
                 review_required_items=result.review_required_items,
             )
         audio_item_keys = set(result.processed_item_keys) if missing_only or max_items is not None else None
-        audio_result = self.generate_audio_items_service.execute(
-            job_id=job_id,
-            deck_language=deck_language,
-            item_keys=audio_item_keys,
-        )
+        if window and window.result.processed_items:
+            audio_result = window.result
+            self.generate_audio_items_service.job_repository.record_item_successes(
+                job_id, item_keys=sorted(window.completed), completed_stage=JobStage.SYNTHESIZE_AUDIO,
+            )
+        else:
+            audio_result = self.generate_audio_items_service.execute(
+                job_id=job_id, deck_language=deck_language, item_keys=audio_item_keys,
+            )
         return RuntimeTextResult(
             processed_items=result.processed_items,
             accepted_items=result.accepted_items,
@@ -404,6 +416,7 @@ class RuntimeGenerateService(IngestLexicalItemsService):
             audio_processed_items=audio_result.processed_items,
             audio_reused_items=audio_result.reused_items,
             fallback_audio_items=audio_result.fallback_items,
+            throttled_audio_items=getattr(audio_result, "throttled_items", 0),
             failed_audio_items=audio_result.failed_items,
         )
 
@@ -465,6 +478,7 @@ class RuntimeGenerateService(IngestLexicalItemsService):
         output_dir: Path,
         deck_name: str | None = None,
         refresh_snapshots: bool = False,
+        update_from_job: str | None = None,
         allow_partial: bool = False,
     ) -> RuntimeExportResult:
         assert_anki_id_registry_clean(production_roots=True)
@@ -525,6 +539,20 @@ class RuntimeGenerateService(IngestLexicalItemsService):
 
         resolved_deck_name = _sanitize_deck_name(deck_name or _default_deck_name(SupportedLanguage(job.language)))
         output_path = output_dir / f"{job_id}.{export_format.value}"
+        if update_from_job:
+            from multilang.domain.exporting import match_highlight_guids
+
+            if (export_format is not ExportArtifactFormat.APKG or update_from_job == job_id
+                    or not job.source_fingerprint.startswith("highlight-vocabulary-v1:")):
+                raise ValueError("Select a different previous vocabulary job for an Anki update")
+            previous_job = self.job_service.repository.get_job(update_from_job)
+            if not previous_job or not previous_job.source_fingerprint.startswith("highlight-vocabulary-v1:"):
+                raise ValueError("Previous job must be highlight vocabulary")
+            rows = match_highlight_guids(
+                rows, self.export_repository.list_card_snapshots(update_from_job),
+                current_senses=self.lexical_repo.highlight_senses(job_id),
+                previous_senses=self.lexical_repo.highlight_senses(update_from_job),
+            )
         media_index = self._build_media_index(rows)
         if export_format is ExportArtifactFormat.APKG:
             package_result = export_anki_package(
@@ -539,6 +567,8 @@ class RuntimeGenerateService(IngestLexicalItemsService):
                 ),
             )
             card_count = package_result.card_count
+            if update_from_job:
+                self.export_repository.upsert_card_snapshots(rows)
         else:
             if job.language == "ko":
                 from multilang.services.korean_tabular_media import copy_korean_tabular_media

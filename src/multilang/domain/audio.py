@@ -130,6 +130,7 @@ class AudioProvenance(BaseModel):
 
 
 class AudioAssetRecord(BaseModel):
+    retryable_throttle: bool = Field(default=False, exclude=True)
     job_id: str = Field(min_length=1)
     item_key: str = Field(min_length=1)
     asset_kind: AudioAssetKind

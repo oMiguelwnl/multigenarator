@@ -55,6 +55,11 @@ class ExportRepository:
                 self.session.add(row)
                 existing[record.identity.item_key] = row
             else:
+                if (record.identity.language == SupportedLanguage.DE and record.identity.source_type == "kindle-highlights"
+                        and row.word == record.word
+                        and row.lemma_key == record.identity.lemma_key
+                        and record.note_guid == build_export_note_guid(record.identity)):
+                    payload["note_guid"] = row.note_guid
                 for field, value in payload.items():
                     setattr(row, field, value)
             ordered_rows.append(row)
@@ -125,7 +130,8 @@ class ExportRepository:
             "run_key": run_key,
             "item_key": record.identity.item_key,
             "lemma_key": record.identity.lemma_key,
-            "note_guid": build_export_note_guid(record.identity),
+            "note_guid": (record.note_guid if record.identity.language == SupportedLanguage.DE
+                          and record.identity.source_type == "kindle-highlights" else build_export_note_guid(record.identity)),
             "sort_index": record.sort_index,
             "frequency_level": record.frequency_level,
             "frequency_bundle_sha256": record.frequency_bundle_sha256,

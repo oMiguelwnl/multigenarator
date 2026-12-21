@@ -122,6 +122,27 @@ class LexicalRepository:
         )
         return [self._to_domain(row) for row in rows]
 
+    def highlight_senses(self, job_id: str) -> dict[str, str]:
+        rows = self.session.execute(select(
+            LexicalCandidate.item_key, LexicalCandidate.provenance,
+        ).where(LexicalCandidate.job_id == job_id))
+        result = {}
+        for key, provenance in rows:
+            senses = {note.removeprefix("lexical_sense_id=") for note in provenance.get("notes", [])
+                      if note.startswith("lexical_sense_id=")}
+            if len(senses) > 1:
+                raise ValueError("Ambiguous lexical identity in highlight update")
+            if senses:
+                result[key] = senses.pop()
+        return result
+
+    def audio_candidates(self, job_id: str, keys: list[str]) -> dict[str, object]:
+        # Return detached column values. Per-asset commits expire ORM instances.
+        rows = self.session.execute(select(
+            LexicalCandidate.item_key, LexicalCandidate.source_type, LexicalCandidate.display_form,
+        ).where(LexicalCandidate.job_id == job_id, LexicalCandidate.item_key.in_(keys)))
+        return {row.item_key: row for row in rows}
+
     def get_candidate_for_item(self, job_id: str, item_key: str) -> LexicalCandidate | None:
         return self.session.scalar(
             select(LexicalCandidate).where(

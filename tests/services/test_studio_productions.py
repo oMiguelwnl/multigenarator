@@ -193,3 +193,66 @@ def test_catalog_routes_parse_with_the_registered_cli(tmp_path):
             service.close()
             result = client.get(f"{endpoint}/{body['id']}").json()
             assert result["canDownload"], (language, kind, result)
+
+
+@pytest.mark.parametrize("throttled", [True, False])
+def test_highlight_audio_recovery_is_bounded_and_only_for_throttling(tmp_path, throttled):
+    calls = []
+    def run(args, observe):
+        calls.append(args)
+        if args[0] == "generate":
+            observe(f"job_id={uuid4()}")
+            observe("audio_processed_items=800")
+            observe("failed_audio_items=38")
+            if throttled:
+                observe("throttled_audio_items=38")
+        else:
+            observe("audio_processed_items=38")
+            observe("failed_audio_items=1")
+
+    service, client = setup_service(tmp_path, run)
+    payload = dict(id=str(uuid4()), name="DE", language="de", kind="highlights",
+                   sourceExtension="txt", sourceText="Haus", highlightInput="vocabulary")
+    assert client.post("/studio-api/productions", json=payload).status_code == 202
+    service.close()
+    result = service.get(UUID(payload["id"]))
+    assert result.status == "failed" and not result.canDownload
+    assert len(calls) == (2 if throttled else 1)
+    if throttled:
+        assert calls[1][-1] == "--missing-only"
+        assert result.progress.failedAudio == 1
+
+
+@pytest.mark.parametrize("action", ["partial", "audio", "export"])
+def test_highlights_resume_does_not_repeat_text(tmp_path, action):
+    job = str(uuid4())
+    calls = []
+    def run(args, observe):
+        calls.append(args)
+        if args[0] == "generate":
+            observe(f"job_id={job}")
+            raise ValueError("incomplete")
+        if args[0] == "export":
+            dest = Path(args[args.index("--output-dir") + 1]) / f"{job}.apkg"
+            dest.write_bytes(b"fixture")
+            observe(f"artifact_path={dest}")
+            observe("card_count=2")
+            if action == "partial":
+                observe("export_status=partial")
+
+    payload = dict(id=str(uuid4()), name="DE", language="de", kind="highlights",
+                   sourceExtension="txt", sourceText="Haus", highlightInput="vocabulary")
+    endpoint = "/studio-api/productions"
+    service, client = setup_service(tmp_path, run)
+    assert client.post(endpoint, json=payload).status_code == 202
+    service.close()
+    service, client = setup_service(tmp_path, run)
+    attempt = dict(id=str(uuid4()), action=action)
+    assert client.post(f"{endpoint}/{payload['id']}/repair", json=attempt).status_code == 202
+    service.close()
+    commands = [c[0] for c in calls]
+    assert commands == (["generate", "synthesize-audio", "export"] if action == "audio" else ["generate", "export"])
+    assert ("--allow-partial" in calls[-1]) == (action == "partial")
+    result = service.get(UUID(payload["id"]))
+    assert result.canDownload
+    assert ("parcial" in result.stage) == (action == "partial")

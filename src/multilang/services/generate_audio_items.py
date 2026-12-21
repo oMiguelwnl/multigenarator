@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from copy import copy
 from dataclasses import dataclass
 from hashlib import sha256
+from types import SimpleNamespace
 from typing import Any
 
 from multilang.domain.audio import AudioAssetKind, AudioAssetRecord, AudioSynthesisStatus
@@ -27,6 +31,7 @@ class GenerateAudioItemsResult:
     reused_items: int = 0
     fallback_items: int = 0
     failed_items: int = 0
+    throttled_items: int = 0
 
 
 class GenerateAudioItemsService:
@@ -47,11 +52,41 @@ class GenerateAudioItemsService:
         self.audio_repository = audio_repository
         self.audio_synthesis_service = audio_synthesis_service
 
+    @contextmanager
+    def highlight_window(self, language, *, overlap=False):
+        from multilang.services.azure_speech_adapter import AzureSpeechAdapter
+
+        service = self.audio_synthesis_service
+        if language is not SupportedLanguage.DE or not isinstance(getattr(service, "adapter", None), AzureSpeechAdapter):
+            yield None
+            return
+        settings = service.settings
+        if not (settings.highlight_overlap_audio if overlap else settings.highlight_audio_workers == 2):
+            yield None
+            return
+        with ThreadPoolExecutor(max_workers=settings.highlight_audio_workers) as pool:
+            window = _AudioWindow(self, pool)
+            # Never publish pending files after rollback or loss of the text lease.
+            yield window
+            window.finish()
+
     def execute(
+        self, *, job_id: str, deck_language: SupportedLanguage,
+        item_keys: set[str] | None = None, missing_only: bool = False,
+        fallback_only: bool = False, max_items: int | None = None,
+    ) -> GenerateAudioItemsResult:
+        with self.highlight_window(deck_language) as window:
+            return self._execute(
+                job_id=job_id, deck_language=deck_language, window=window, item_keys=item_keys,
+                missing_only=missing_only, fallback_only=fallback_only, max_items=max_items,
+            )
+
+    def _execute(
         self,
         *,
         job_id: str,
         deck_language: SupportedLanguage,
+        window: _AudioWindow | None,
         item_keys: set[str] | None = None,
         missing_only: bool = False,
         fallback_only: bool = False,
@@ -64,13 +99,26 @@ class GenerateAudioItemsService:
         if metrics is not None:
             metrics.publish(audio=0, failedAudio=0, reusedAudio=0)
 
-        for text_record in self.text_repository.list_accepted_records(job_id):
+        records = self.text_repository.list_accepted_records(job_id)
+        bulk = getattr(self.lexical_repository, "audio_candidates", None)
+        prefetched = None
+        if (deck_language is SupportedLanguage.DE and callable(bulk) and max_items is None
+                and records and all(r.item_key.startswith("highlight-vocabulary-de-") for r in records)):
+            keys = [r.item_key for r in records if item_keys is None or r.item_key in item_keys]
+            prefetched = {}
+            for start in range(0, len(keys), 500):
+                prefetched.update(bulk(job_id, keys[start:start + 500]))
+
+        for text_record in records:
             if item_keys is not None and text_record.item_key not in item_keys:
                 continue
-            lexical_candidate = self.lexical_repository.get_candidate_for_item(job_id, text_record.item_key)
+            lexical_candidate = (prefetched.get(text_record.item_key) if prefetched is not None
+                                 else self.lexical_repository.get_candidate_for_item(job_id, text_record.item_key))
             if lexical_candidate is None:
                 continue
 
+            if prefetched is not None and lexical_candidate.source_type != "kindle-highlights":
+                lexical_candidate = self.lexical_repository.get_candidate_for_item(job_id, text_record.item_key)
             require_candidate_frequency_ordering(lexical_candidate, deck_language=deck_language)
 
             from multilang.services.japanese_analysis import candidate_japanese_reading
@@ -105,7 +153,11 @@ class GenerateAudioItemsService:
                 break
             processed_records += 1
 
-            pair = [self._materialize_asset(asset) for asset in assets]
+            if window is not None and _candidate_source_type(lexical_candidate) == "kindle-highlights" and len(assets) == 2:
+                window.start(assets)
+                pair = window.collect()
+            else:
+                pair = [self._materialize_asset(asset) for asset in assets]
             if "word_audio" in field_names and "sentence_audio" in field_names:
                 recordings = {asset.asset_kind: asset for asset, _ in pair}
                 for kind in (AudioAssetKind.WORD, AudioAssetKind.SENTENCE):
@@ -127,12 +179,12 @@ class GenerateAudioItemsService:
                     result.fallback_items += 1
                 if final_asset.provenance.status is AudioSynthesisStatus.FAILED:
                     result.failed_items += 1
+                    result.throttled_items += int(final_asset.retryable_throttle)
 
-            self.job_repository.record_item_success(
-                job_id,
-                item_key=text_record.item_key,
-                completed_stage=JobStage.SYNTHESIZE_AUDIO,
-            )
+            if all(asset.provenance.status is AudioSynthesisStatus.SYNTHESIZED for asset, _ in pair):
+                self.job_repository.record_item_success(
+                    job_id, item_key=text_record.item_key, completed_stage=JobStage.SYNTHESIZE_AUDIO,
+                )
             if metrics is not None:
                 metrics.publish(audio=result.processed_items, failedAudio=result.failed_items,
                                 reusedAudio=result.reused_items, perCard=len(assets) if not missing_only else 0)
@@ -148,6 +200,12 @@ class GenerateAudioItemsService:
         return not _can_reuse_asset(prepared_asset, existing)
 
     def _materialize_asset(self, prepared_asset: AudioAssetRecord) -> tuple[AudioAssetRecord, bool]:
+        cached = self._resolve_asset(prepared_asset)
+        if cached is not None:
+            return cached
+        return self.audio_synthesis_service.synthesize_prepared_asset(prepared_asset), False
+
+    def _resolve_asset(self, prepared_asset: AudioAssetRecord) -> tuple[AudioAssetRecord, bool] | None:
         reusable = self.audio_repository.get_reusable_asset(
             asset_kind=prepared_asset.asset_kind,
             text_hash=prepared_asset.normalized_input.text_hash or "",
@@ -167,7 +225,67 @@ class GenerateAudioItemsService:
         if prepared_asset.provenance.status is AudioSynthesisStatus.FAILED:
             return prepared_asset, False
 
-        return self.audio_synthesis_service.synthesize_prepared_asset(prepared_asset), False
+        return None
+
+
+class _AudioWindow:
+    """At most one pair in flight. Only the calling thread touches repositories."""
+
+    def __init__(self, owner: GenerateAudioItemsService, pool: ThreadPoolExecutor):
+        self.owner = owner
+        self.pool = pool
+        self.pending = []
+        self.completed: set[str] = set()
+        self.result = GenerateAudioItemsResult()
+
+    def accept(self, record, candidate, source_type):
+        if source_type != "kindle-highlights":
+            return
+        self.finish()
+        prepared = self.owner.audio_synthesis_service.prepare_item_assets(
+            language=SupportedLanguage.DE, display_word=candidate.display_form, text_record=record,
+        )
+        self.start([prepared.word_asset, prepared.sentence_asset])
+
+    def start(self, assets):
+        resolved = [(asset, self.owner._resolve_asset(asset)) for asset in assets]
+        for asset, cached in resolved:
+            logs = []
+            future = None
+            if cached is None:
+                worker = copy(self.owner.audio_synthesis_service)
+                worker.provider_call_logger = SimpleNamespace(insert=logs.append)
+                future = self.pool.submit(worker.synthesize_prepared_asset, asset)
+            self.pending.append((cached, future, logs))
+
+    def collect(self):
+        pending, self.pending = self.pending, []
+        logger = self.owner.audio_synthesis_service.provider_call_logger
+        pair = []
+        for cached, future, logs in pending:
+            pair.append(cached if cached is not None else (future.result(), False))
+            if logger is not None:
+                for log in logs:
+                    logger.insert(log)
+        return pair
+
+    def finish(self):
+        if not self.pending:
+            return
+        pair = self.collect()
+        word, sentence = (asset for asset, _ in pair)
+        if all(a.provenance.status is AudioSynthesisStatus.SYNTHESIZED for a, _ in pair):
+            assert_same_voice(word.provenance, sentence.provenance)
+            self.completed.add(word.item_key)
+            if metrics is not None:
+                metrics.pairs += 1
+        for asset, reused in pair:
+            self.owner.audio_repository.upsert_audio_asset(asset)
+            self.result.processed_items += 1
+            self.result.failed_items += int(asset.provenance.status is AudioSynthesisStatus.FAILED)
+            self.result.reused_items += int(reused)
+            self.result.throttled_items += int(asset.retryable_throttle)
+            self.result.fallback_items += int(asset.provenance.fallback_used)
 
 
 def _candidate_source_type(candidate: object) -> str:

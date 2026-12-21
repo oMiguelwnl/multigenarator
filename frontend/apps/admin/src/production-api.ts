@@ -41,6 +41,8 @@ export async function startProduction(draft: Draft, id: string): Promise<Product
   });
 }
 
-export function repairProduction(id: string, attempt: string): Promise<Production> {
-  return studioApi(`productions/${id}/repair`, 'POST', { id: attempt });
+export type RepairAction = 'repair' | 'audio' | 'export' | 'partial';
+
+export function repairProduction(id: string, attempt: string, action: RepairAction = 'repair'): Promise<Production> {
+  return studioApi(`productions/${id}/repair`, 'POST', { id: attempt, ...(action === 'repair' ? {} : { action }) });
 }

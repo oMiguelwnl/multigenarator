@@ -183,7 +183,8 @@ class TextValidationResult(BaseModel):
     def needs_text_repair(self) -> bool:
         """An unavailable checker requires revalidation, not a new example."""
         return self.validation_status is ValidationStatus.FAILED and not any(
-            flag.code is ValidationFlagCode.DEFINITION_CHECK_UNAVAILABLE for flag in self.validation_flags
+            flag.code in {ValidationFlagCode.DEFINITION_CHECK_UNAVAILABLE, ValidationFlagCode.DEFINITION_UNCERTAIN}
+            for flag in self.validation_flags
         )
 
 
@@ -263,10 +264,10 @@ class TextValidationService:
         flags: list[ValidationFlag] = []
 
         if (require_study_form and context.target_language == "de"
-                and not highlight_target_pattern(display_form).search(context.sentence_text)):
+                and len(highlight_target_pattern(display_form).findall(context.sentence_text)) != 1):
             flags.append(ValidationFlag(
                 code=ValidationFlagCode.MISSING_TARGET_LEMMA,
-                detail="German vocabulary highlights require the exact study form",
+                detail="German vocabulary highlights require the exact study form once",
             ))
         else:
             self._check_target_form(
@@ -312,6 +313,7 @@ class TextValidationService:
             try:
                 if self.definition_consistency_checker is not None:
                     request = DefinitionConsistencyRequest(
+                        study_form=require_study_form,
                         lemma=lemma, display_form=display_form, source_language=context.target_language,
                         definition_language=definition_language or "und",
                         definition=definitions_html or "", sentence=context.sentence_text,
@@ -327,6 +329,11 @@ class TextValidationService:
                 flags.append(ValidationFlag(
                     code=ValidationFlagCode.DEFINITION_CHECK_UNAVAILABLE,
                     detail="definition check unavailable; revalidate the saved sentence",
+                ))
+            elif decision == "uncertain" and require_study_form:
+                flags.append(ValidationFlag(
+                    code=ValidationFlagCode.DEFINITION_UNCERTAIN,
+                    detail="German example needs sense or grammar review",
                 ))
             elif decision != "consistent":
                 flags.append(ValidationFlag(

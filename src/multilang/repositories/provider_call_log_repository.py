@@ -138,7 +138,7 @@ def summarize_provider_call_records(records: list[object]) -> list[dict[str, obj
                 values.add(value)
         bucket["calls"] = int(bucket["calls"]) + 1
         attempt = int(getattr(record, "attempt", 1) or 1)
-        bucket["retry_attempts"] = int(bucket["retry_attempts"]) + max(0, attempt - 1)
+        bucket["retry_attempts"] = int(bucket["retry_attempts"]) + int(attempt > 1)
         latencies = bucket.setdefault("_latencies", [])
         assert isinstance(latencies, list)
         latency = int(getattr(record, "latency_ms", 0) or 0)
@@ -168,11 +168,13 @@ def summarize_provider_call_records(records: list[object]) -> list[dict[str, obj
                 bucket[f"{field}_value_count"] = len(sorted_values)
         token_value_count = int(bucket.pop("_token_value_count", 0))
         cost_value_count = int(bucket.pop("_cost_value_count", 0))
-        if has_evidence_hashes:
+        if not cost_value_count:
+            bucket["estimated_cost"] = None
+        if has_evidence_hashes or 0 < cost_value_count < bucket["calls"]:
             bucket["token_value_count"] = token_value_count
             bucket["cost_value_count"] = cost_value_count
         if latencies:
-            index = min(len(latencies) - 1, int(0.95 * (len(latencies) - 1)))
+            index = (95 * len(latencies) - 1) // 100
             bucket["latency_ms_p95"] = latencies[index]
             bucket["latency_ms_avg"] = round(int(bucket["latency_ms_total"]) / len(latencies), 2)
         summaries.append(bucket)

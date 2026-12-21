@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { saveProductionDraft, availableSupportLanguages, isSupportLanguageAllowed, changeStudyLanguage, changeMaterial, supportLanguageLabels } from './model';
 import type { Draft } from './model';
 import { LANGUAGE_CODES } from './anki-preview';
-import { materialId, materialLabels, languageName, repairProduction, startProduction, statusLabels, usesStudyLanguage } from './production-api';
+import { type RepairAction, materialId, materialLabels, languageName, repairProduction, startProduction, statusLabels, usesStudyLanguage } from './production-api';
 import { useProductions } from './use-productions';
 import { RealProductionResult } from './RealProductionResult';
 import { ProductionStatus, ProgressPanel } from './ProductionProgress';
@@ -134,12 +134,12 @@ function App() {
     finally { submitting.current = false; setBusy(false); }
   }
   const activeJob = items.find(item => item.id === resultId);
-  async function repair() {
+  async function repair(action: RepairAction = 'repair') {
     if (!activeJob || submitting.current) return;
     submitting.current = true; setBusy(true);
-    const version = activeJob.id + '/' + activeJob.updatedAt;
+    const version = activeJob.id + '/' + activeJob.updatedAt + '/' + action;
     if (repairAttempt.current?.version !== version) repairAttempt.current = { version, id: crypto.randomUUID() };
-    try { await repairProduction(activeJob.id, repairAttempt.current.id); refresh(); }
+    try { await repairProduction(activeJob.id, repairAttempt.current.id, action); refresh(); }
     catch (e) { setToast(e instanceof Error ? e.message : 'Falha ao corrigir a produção.'); }
     finally { submitting.current = false; setBusy(false); }
   }
@@ -243,7 +243,15 @@ function App() {
 
       {screen === 'result' && <><button className="back-link" onClick={() => go('productions')}><Icon name="back" size={17}/>Produções</button>
         <div className="page-heading"><h1>{activeJob?.name ?? 'Resultado e revisão'}</h1></div>
-        {activeJob ? <><section className="panel panel-heading" aria-live="polite"><div><h2>{statusLabels[activeJob.status]}</h2><p>{activeJob.message}</p></div>{activeJob.status === 'failed' && activeJob.jobId && <button className="button secondary" disabled={busy} onClick={repair}>Corrigir e reprocessar</button>}</section>
+        {activeJob ? <><section className="panel panel-heading" aria-live="polite"><div><h2>{statusLabels[activeJob.status]}</h2><p>{activeJob.message}</p></div>{activeJob.status === 'failed' && activeJob.jobId && <button className="button secondary" disabled={busy} onClick={() => repair()}>Corrigir e reprocessar</button>}</section>
+        {activeJob.status === 'failed' && activeJob.jobId && activeJob.kind === 'highlights' && activeJob.language === 'de' &&
+          <details className="run-summary"><summary>Retomar por etapa</summary>
+            <p>Recupere as gravações ausentes ou repita a exportação sem gerar novos textos.</p>
+            <button className="button secondary" disabled={busy} onClick={() => repair('audio')}>Recuperar áudio e exportar</button>
+            <button className="button secondary" disabled={busy} onClick={() => repair('export')}>Repetir exportação</button>
+            <p>A exportação parcial deixa de fora os textos pendentes e exige áudio válido nos cartões incluídos.</p>
+            <button className="button secondary" disabled={busy} onClick={() => repair('partial')}>Exportar apenas aprovados</button>
+          </details>}
         {!!activeJob.progress?.total && (activeJob.canDownload ? <details className="run-summary"><summary>Ver métricas da produção</summary><ProgressPanel job={activeJob} disconnected={false}/></details> : <ProgressPanel job={activeJob} disconnected={!!connectionError}/>)}
         {activeJob.canDownload && <RealProductionResult key={activeJob.id} productionId={activeJob.id}/>}</> : <div className="panel empty"><p>Abra uma produção para acompanhar a execução ou revisar seus cartões.</p><button className="button secondary" onClick={() => go('productions')}>Ver produções</button></div>}</>}
       <footer className="page-footer"><span className="page-footer-brand"><BrandMark/><span className="footer-caption">Estúdio de produção</span></span><span>Estúdio local</span></footer>
