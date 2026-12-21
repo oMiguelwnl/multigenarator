@@ -18,6 +18,13 @@ class CommitWorkflowTests(unittest.TestCase):
         self.assertIn('git fetch --no-tags origin "$HEAD_SHA"', workflow)
         self.assertIn('python3 scripts/check_commit_range.py', workflow)
 
+    def test_existing_nonconforming_merge_commit_is_grandfathered(self):
+        workflow = WORKFLOW.read_text(encoding='utf-8')
+        self.assertIn(
+            '--grandfather 37ded875d073209595d3f7604e38a32a780d11c8',
+            workflow,
+        )
+
 
 if __name__ == '__main__':
     unittest.main()

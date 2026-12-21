@@ -42,4 +42,5 @@ jobs:
           python3 scripts/check_commit_range.py \
             --base "$BASE_SHA" --head "$HEAD_SHA" --title "$PR_TITLE" \
             --grandfather 134fd47d63b61637f114f96a12f4a28afd90f085 \
-            --grandfather 3216a0e4f48e00ae3140ae5a7ba059156c07e373
+            --grandfather 3216a0e4f48e00ae3140ae5a7ba059156c07e373 \
+            --grandfather 37ded875d073209595d3f7604e38a32a780d11c8
