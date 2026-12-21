@@ -17,3 +17,13 @@ Para TLC, comparar `required` com o plano aprovado e `evidence` com provas,
 verificação independente e aceite do mesmo candidato. FAIL ou cobertura parcial bloqueia.
 Revisão adicional: isolar ambiente Git e rejeitar operação protegida que também
 mova outra branch na mesma transação. Dois testes de regressão adicionados.
+
+## Ativação e CI — 2026-12-21
+
+Após revisão independente, os dois hooks de `9b713a6` foram instalados no
+diretório Git comum. Nas 12 worktrees, mensagens válidas passaram, mensagens
+inválidas e atualizações simuladas de `develop` sem autorização foram rejeitadas.
+Com a CI, os 18 testes locais passaram, incluindo os casos de histórico ausente,
+candidato independente e ancestralidade não liberada. A autorização adicional
+abrange apenas publicar `feature/branch-completion`, sem PR, merge ou mudança
+nas proteções remotas. A execução remota é verificada separadamente pelo SHA.
