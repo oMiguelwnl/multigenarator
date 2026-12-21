@@ -6,6 +6,7 @@ import { ImportPreview } from './ImportPreview';
 type Props = {
   kind: SourceKind;
   languageCode: string;
+  support?: string;
   highlightMode: 'text' | 'vocabulary';
   onPreviewReady?: (ready: boolean) => void;
   attachment?: SourceAttachment;
@@ -14,7 +15,7 @@ type Props = {
   onBusyChange: (busy: boolean) => void;
 };
 
-export function SourceFileInput({ kind, languageCode, highlightMode, onPreviewReady, attachment, disabled, onChange, onBusyChange }: Props) {
+export function SourceFileInput({ kind, languageCode, support, highlightMode, onPreviewReady, attachment, disabled, onChange, onBusyChange }: Props) {
   const id = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -49,7 +50,7 @@ export function SourceFileInput({ kind, languageCode, highlightMode, onPreviewRe
     {error && <p className="file-error" role="alert" id={`${id}-error`}>{error}{attachment && ' O arquivo anterior foi mantido.'}</p>}
     {attachment && <div className="attached-file">
       <div className="attachment-heading"><div><strong>{attachment.file.name}</strong><small>{new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(attachment.file.size / 1000)} KB · anexado</small></div><button className="text-button" type="button" disabled={disabled || busy} onClick={() => { version.current++; onChange(undefined); setError(''); }}>Remover arquivo</button></div>
-      <ImportPreview file={attachment.file} kind={kind} language={languageCode} mode={highlightMode} onReady={onPreviewReady}/>
+      <ImportPreview support={support} file={attachment.file} kind={kind} language={languageCode} mode={highlightMode} onReady={onPreviewReady}/>
       {attachment.preview !== undefined && !(kind === 'highlights' && languageCode === 'ko') &&
         <details><summary>Conferir início do arquivo</summary><pre className="file-preview">{attachment.preview}</pre>{attachment.previewTruncated && <p className="field-note">Prévia limitada aos primeiros 2.000 caracteres.</p>}</details>}
     </div>}

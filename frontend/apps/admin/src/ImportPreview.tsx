@@ -19,11 +19,12 @@ type Props = {
   file: File;
   kind: SourceKind;
   language: string;
+  support?: string;
   mode: 'text' | 'vocabulary';
   onReady?: (ready: boolean) => void;
 };
 
-export function ImportPreview({ file, kind, language, mode, onReady }: Props) {
+export function ImportPreview({ file, kind, language, mode, support, onReady }: Props) {
   const [result, setResult] = useState<Preview>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -39,6 +40,7 @@ export function ImportPreview({ file, kind, language, mode, onReady }: Props) {
       }
       const extension = file.name.split('.').at(-1)?.toLowerCase() ?? '';
       const query = new URLSearchParams({ kind, language, extension, mode });
+      if (kind === 'word-list' && support) query.set('support', support);
       const preview: Preview = await studioApi(`sources/preview?${query}`, 'POST', file.slice(), controller.signal);
       if (!controller.signal.aborted) {
         setResult(preview);
@@ -49,7 +51,7 @@ export function ImportPreview({ file, kind, language, mode, onReady }: Props) {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Falha ao conferir a importação.');
     });
     return () => { controller.abort(); onReady?.(false); };
-  }, [file, kind, language, mode, attempt, onReady]);
+  }, [file, kind, language, mode, support, attempt, onReady]);
 
   if (error) return <div><p role="alert" className="file-error">{error}</p>
     <button type="button" className="text-button" onClick={() => setAttempt(n => n + 1)}>Conferir novamente</button></div>;
@@ -60,9 +62,9 @@ export function ImportPreview({ file, kind, language, mode, onReady }: Props) {
     {result.excerpts.length > 0 && <details><summary>Trechos lidos do Kindle</summary><ul>
       {result.excerpts.map((text, index) => <li key={index}>{text}</li>)}
     </ul></details>}
-    {kind === 'highlights' && language === 'de' && mode === 'vocabulary' && (
+    {language !== 'ko' && (
       result.lexical_ready == null
-        ? <p>Índice alemão indisponível. A cobertura lexical ainda não pôde ser estimada.</p>
+        ? <p>Índice local indisponível. A cobertura lexical ainda não pôde ser estimada.</p>
         : <div>
             <p>O índice local cobre {result.lexical_ready} entradas, com {result.lexical_distinct_forms} formas distintas.</p>
             <p>{result.lexical_missing} sem correspondência única · {result.lexical_incomplete} com dados incompletos</p>

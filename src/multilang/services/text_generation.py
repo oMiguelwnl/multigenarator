@@ -702,9 +702,8 @@ class TextGenerationService:
         key = _cache_key_for_request(
             "definition_consistency", request, adapter=self._sentence_adapter,
             prompt_version=(
-                "definition-consistency-de-v3" if request.study_form and request.source_language == "de"
-                else "definition-consistency-de-v2" if request.source_language == "de"
-                else "definition-consistency-v1"
+                "definition-consistency-v1" if request.source_language in {"ko", "la"}
+                else "definition-consistency-v4"
             ),
         )
         if self._provider_cache is not None:

@@ -35,3 +35,14 @@ Para repetir a simulação local na raiz com Python e os registros preservados, 
 A simulação reutiliza amostras de duas etapas distintas e supõe todos os textos aprovados, sem contenção adicional nem nova limitação de taxa. Para 1.000 itens, estimou 3.505 s sequenciais e 1.827 s com duas sínteses e sobreposição. Esses números não habilitam o modo experimental por padrão.
 
 Permanecem para validação com autorização de geração a precisão independente, o comportamento das APIs reais com as novas configurações, a fatura e a atualização em um perfil Anki descartável. Não houve edição retroativa dos cartões entregues.
+
+## Extensão multilíngue — 21/12/2026
+
+Esta seção atualiza o alcance das opções anteriores. Os números de Musgrave continuam específicos da lista alemã.
+
+- O Studio mostra a cobertura local para listas e destaques com índice disponível, respeitando o idioma de apoio da lista. O coreano mantém seu fluxo de resolução morfológica e privacidade. Entradas elegíveis e formas distintas são contadas separadamente.
+- Em frequência, listas e destaques, é possível retomar por áudio ou exportação após falha. A recuperação automática é limitada a uma passagem de mídia ausente quando todas as falhas foram por limite de taxa ou bloqueio local. Exportação parcial exige escolha explícita e só se aplica a listas e destaques fora do coreano.
+- O verificador estruturado do Gemini 2.5 Flash Lite pelo OpenRouter separa sentido, classe e gramática nas modalidades que usam a verificação comum, exceto coreano e latim. As instruções alemãs, a seleção de frases alternativas e a exigência da forma exata continuam específicas.
+- Para atualizações Anki, --update-from-job aceita listas e destaques em modo vocabulário fora do coreano. Exige mesma modalidade e idiomas. Considera também a leitura japonesa e o pinyin quando presentes. Prévia, cache e atualização de notas não substituem a validação linguística.
+- MULTILANG_AUDIO_WORKERS=2 habilita síntese paralela do par de áudio no Azure direto em frequência, listas e destaques. MULTILANG_OVERLAP_AUDIO=true permite iniciar o áudio durante a produção textual nesses fluxos, exceto coreano e latim. Os padrões são 1 e false. As opções antigas de Highlight alemão continuam funcionando. A leitura SQL em lotes de até 500 itens preserva consultas individuais para japonês, coreano e operações com limite explícito.
+- Não aplicar esses recursos aos geradores independentes de fundamentos, fonética ou gramática. Validar qualidade e desempenho reais por língua antes de ativar concorrência por padrão.

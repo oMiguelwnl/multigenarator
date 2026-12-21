@@ -1105,7 +1105,7 @@ class LexicalGroundingService:
         )
         if pronunciation_review_required:
             notes.append("pronunciation requires review before export")
-        if language is SupportedLanguage.DE and record.sense_id:
+        if language is not SupportedLanguage.KO and record.sense_id:
             notes.append(f"lexical_sense_id={record.sense_id}")
         if language is SupportedLanguage.JA and record.japanese_reading:
             spoken_form = record.japanese_reading

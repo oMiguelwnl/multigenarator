@@ -140,6 +140,7 @@ class LexicalRepository:
         # Return detached column values. Per-asset commits expire ORM instances.
         rows = self.session.execute(select(
             LexicalCandidate.item_key, LexicalCandidate.source_type, LexicalCandidate.display_form,
+            LexicalCandidate.lexical_evidence, LexicalCandidate.frequency_rank, LexicalCandidate.frequency_level,
         ).where(LexicalCandidate.job_id == job_id, LexicalCandidate.item_key.in_(keys)))
         return {row.item_key: row for row in rows}
 

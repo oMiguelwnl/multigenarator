@@ -229,7 +229,7 @@ function App() {
               {sourceKind === 'highlights' && <><label>O que os destaques contêm?<SelectMenu value={draft.highlightInput ?? 'text'} disabled={draft.language === 'Coreano'} describedBy="highlight-input-help" onChange={mode => {
                 if (mode === 'text' || (mode === 'vocabulary' && draft.language !== 'Coreano')) setDraft({ ...draft, highlightInput: mode });
               }} options={[{ value: 'text', label: 'Trechos de leitura — extrair palavras' }, { value: 'vocabulary', label: 'Palavras ou expressões — um item por destaque' }]}/></label><p className="field-note highlight-input-help" id="highlight-input-help">{draft.language === 'Coreano' ? 'Coreano usa apenas trechos de leitura para análise linguística.' : draft.highlightInput === 'vocabulary' ? 'Cada destaque será tratado como uma palavra ou expressão. Para uma lista simples com um item por linha, use Lista personalizada.' : 'Confira na prévia as palavras reconhecidas nos trechos.'}</p></>}
-              <SourceFileInput key={`${draft.id}:${draft.kind}`} kind={sourceKind} languageCode={languageCode} highlightMode={draft.highlightInput ?? 'text'} onPreviewReady={setPreviewReady} attachment={draft.attachment} disabled={busy} onBusyChange={setReadingFile} onChange={attachment => setDraft(previous => previous.id === draft.id && previous.kind === draft.kind ? { ...previous, attachment } : previous)}/>
+              <SourceFileInput key={`${draft.id}:${draft.kind}`} kind={sourceKind} languageCode={languageCode} support={draft.supportLanguage} highlightMode={draft.highlightInput ?? 'text'} onPreviewReady={setPreviewReady} attachment={draft.attachment} disabled={busy} onBusyChange={setReadingFile} onChange={attachment => setDraft(previous => previous.id === draft.id && previous.kind === draft.kind ? { ...previous, attachment } : previous)}/>
             </> : draft.kind === 'Frequência' ? <label>Nível de frequência<SelectMenu value={String(draft.level ?? 1)} onChange={value => setDraft({ ...draft, level: Number(value) })} options={[1, 2, 3].map(level => ({ value: String(level), label: `Nível ${level}` }))}/></label> : null}
             <AnkiTemplatePreview key={`${draft.kind}:${draft.language}`} deckType={draft.kind} language={draft.language}/>
           </fieldset>
@@ -244,13 +244,14 @@ function App() {
       {screen === 'result' && <><button className="back-link" onClick={() => go('productions')}><Icon name="back" size={17}/>Produções</button>
         <div className="page-heading"><h1>{activeJob?.name ?? 'Resultado e revisão'}</h1></div>
         {activeJob ? <><section className="panel panel-heading" aria-live="polite"><div><h2>{statusLabels[activeJob.status]}</h2><p>{activeJob.message}</p></div>{activeJob.status === 'failed' && activeJob.jobId && <button className="button secondary" disabled={busy} onClick={() => repair()}>Corrigir e reprocessar</button>}</section>
-        {activeJob.status === 'failed' && activeJob.jobId && activeJob.kind === 'highlights' && activeJob.language === 'de' &&
+        {activeJob.status === 'failed' && activeJob.jobId && ['highlights', 'frequency', 'word-list'].includes(activeJob.kind) &&
           <details className="run-summary"><summary>Retomar por etapa</summary>
             <p>Recupere as gravações ausentes ou repita a exportação sem gerar novos textos.</p>
             <button className="button secondary" disabled={busy} onClick={() => repair('audio')}>Recuperar áudio e exportar</button>
             <button className="button secondary" disabled={busy} onClick={() => repair('export')}>Repetir exportação</button>
+            {activeJob.language !== 'ko' && activeJob.kind !== 'frequency' && <>
             <p>A exportação parcial deixa de fora os textos pendentes e exige áudio válido nos cartões incluídos.</p>
-            <button className="button secondary" disabled={busy} onClick={() => repair('partial')}>Exportar apenas aprovados</button>
+            <button className="button secondary" disabled={busy} onClick={() => repair('partial')}>Exportar apenas aprovados</button></> }
           </details>}
         {!!activeJob.progress?.total && (activeJob.canDownload ? <details className="run-summary"><summary>Ver métricas da produção</summary><ProgressPanel job={activeJob} disconnected={false}/></details> : <ProgressPanel job={activeJob} disconnected={!!connectionError}/>)}
         {activeJob.canDownload && <RealProductionResult key={activeJob.id} productionId={activeJob.id}/>}</> : <div className="panel empty"><p>Abra uma produção para acompanhar a execução ou revisar seus cartões.</p><button className="button secondary" onClick={() => go('productions')}>Ver produções</button></div>}</>}

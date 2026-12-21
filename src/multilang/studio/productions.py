@@ -291,8 +291,10 @@ class ProductionService:
             row = self._read(id)
             if attempt in row.repairIds:
                 return row
-            if action != "repair" and (row.kind != "highlights" or row.language != "de"):
-                raise HTTPException(422, "Retomada por etapa disponível para destaques em alemão.")
+            if action != "repair" and row.kind not in GENERIC:
+                raise HTTPException(422, "Esta modalidade não oferece retomada por etapa.")
+            if action == "partial" and (row.language == "ko" or row.kind == "frequency"):
+                raise HTTPException(422, "Esta produção exige exportação completa.")
             if row.status != "failed" or not row.jobId:
                 raise HTTPException(409, "A produção não possui um trabalho corrigível.")
             lease = self._try_lease()
@@ -384,7 +386,7 @@ class ProductionService:
                     if not row.jobId:
                         raise ValueError("CLI did not identify the generated job")
 
-                if row.kind == "highlights" and row.language == "de" and row.progress and row.progress.failedAudio:
+                if row.kind in GENERIC and row.progress and row.progress.failedAudio:
                     progress = row.progress
                     if req is not None and progress.throttledAudio == progress.failedAudio:
                         self._set(row, stage="Áudio", message="Recuperando gravações após limite do provedor.")

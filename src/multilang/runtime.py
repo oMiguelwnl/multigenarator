@@ -378,10 +378,15 @@ class RuntimeGenerateService(IngestLexicalItemsService):
     ) -> RuntimeTextResult:
         from contextlib import nullcontext
 
-        overlap = (synthesize_audio and deck_language is SupportedLanguage.DE and not repair_only
-                   and getattr(self.settings, "highlight_overlap_audio", False))
-        with (self.generate_audio_items_service.highlight_window(deck_language, overlap=True)
-              if overlap else nullcontext()) as window:
+        from multilang.services.generate_audio_items import PAIR_SOURCES
+
+        source = None
+        if (synthesize_audio and not repair_only and deck_language not in {SupportedLanguage.KO, SupportedLanguage.LA}
+                and (getattr(self.settings, "overlap_audio", False)
+                     or (deck_language is SupportedLanguage.DE and getattr(self.settings, "highlight_overlap_audio", False)))):
+            source = self.repository.get_job(job_id).source_type
+        with (self.generate_audio_items_service.audio_window(deck_language, overlap=True, source_type=source)
+              if source in PAIR_SOURCES else nullcontext()) as window:
             result = self.generate_text_items_service.execute(
                 job_id=job_id,
                 deck_language=deck_language,
@@ -543,11 +548,16 @@ class RuntimeGenerateService(IngestLexicalItemsService):
             from multilang.domain.exporting import match_highlight_guids
 
             if (export_format is not ExportArtifactFormat.APKG or update_from_job == job_id
-                    or not job.source_fingerprint.startswith("highlight-vocabulary-v1:")):
+                    or job.language == "ko" or job.source_type not in {"kindle-highlights", "word-list"}
+                    or (job.source_type == "kindle-highlights"
+                        and not job.source_fingerprint.startswith("highlight-vocabulary-v1:"))):
                 raise ValueError("Select a different previous vocabulary job for an Anki update")
             previous_job = self.job_service.repository.get_job(update_from_job)
-            if not previous_job or not previous_job.source_fingerprint.startswith("highlight-vocabulary-v1:"):
-                raise ValueError("Previous job must be highlight vocabulary")
+            if (not previous_job or previous_job.language != job.language
+                    or previous_job.source_type != job.source_type or previous_job.support_language != job.support_language
+                    or (job.source_type == "kindle-highlights"
+                        and not previous_job.source_fingerprint.startswith("highlight-vocabulary-v1:"))):
+                raise ValueError("Previous job must use the same vocabulary source and languages")
             rows = match_highlight_guids(
                 rows, self.export_repository.list_card_snapshots(update_from_job),
                 current_senses=self.lexical_repo.highlight_senses(job_id),

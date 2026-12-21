@@ -124,3 +124,33 @@ def test_uncertain_verdict_preserves_saved_text_for_review():
                                       validation_flags=[ValidationFlag(code=code, detail="review")],
                                       confidence_score=0, confidence_label=ConfidenceLabel.LOW)
         assert not result.needs_text_repair
+
+
+@pytest.mark.parametrize("language", ["es", "fr", "pt", "zh", "ja", "ru"])
+def test_shared_review_does_not_apply_german_rules(language):
+    calls = []
+    response = dict(sense="consistent", grammar="consistent", part_of_speech="mismatch")
+    result = adapter(response, calls).review_definition(DefinitionConsistencyRequest(
+        source_language=language, definition_language="pt", display_form="a", lemma="a",
+        definition="example", sentence="a sample sentence",
+    ))
+    assert result.decision == "mismatch"
+    assert "neben" not in calls[0]["messages"][0]["content"]
+
+
+@pytest.mark.parametrize("source", ["word-list", "kindle-highlights"])
+def test_guid_matches_are_scoped_to_language_source_and_reading(source):
+    def row(language, job, reading=None):
+        return ExportCardRow(identity=ExportCardIdentity(language=language, source_type=source,
+                             job_id=job, item_key="a", lemma_key="a", sort_index=1),
+                             word="a", word_reading=reading, front_of_card="a", definitions="def",
+                             example_sentence="sample")
+
+    old = row("es", "old")
+    assert match_highlight_guids([row("es", "new")], [old])[0].note_guid == old.note_guid
+    with pytest.raises(ValueError):
+        match_highlight_guids([row("fr", "new")], [old])
+    with pytest.raises(ValueError):
+        match_highlight_guids([row("ja", "new", "あ")], [row("ja", "old", "い")])
+    with pytest.raises(ValueError):
+        match_highlight_guids([row("ko", "new")], [row("ko", "old")])

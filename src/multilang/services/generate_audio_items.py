@@ -53,19 +53,22 @@ class GenerateAudioItemsService:
         self.audio_synthesis_service = audio_synthesis_service
 
     @contextmanager
-    def highlight_window(self, language, *, overlap=False):
+    def audio_window(self, language, *, overlap=False, source_type=None):
         from multilang.services.azure_speech_adapter import AzureSpeechAdapter
 
         service = self.audio_synthesis_service
-        if language is not SupportedLanguage.DE or not isinstance(getattr(service, "adapter", None), AzureSpeechAdapter):
+        if not isinstance(getattr(service, "adapter", None), AzureSpeechAdapter):
             yield None
             return
         settings = service.settings
-        if not (settings.highlight_overlap_audio if overlap else settings.highlight_audio_workers == 2):
+        legacy = language is SupportedLanguage.DE and source_type in (None, "kindle-highlights")
+        workers = max(settings.audio_workers, settings.highlight_audio_workers if legacy else 1)
+        enabled = settings.overlap_audio or (legacy and settings.highlight_overlap_audio)
+        if not (enabled if overlap else workers == 2):
             yield None
             return
-        with ThreadPoolExecutor(max_workers=settings.highlight_audio_workers) as pool:
-            window = _AudioWindow(self, pool)
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            window = _AudioWindow(self, pool, language)
             # Never publish pending files after rollback or loss of the text lease.
             yield window
             window.finish()
@@ -75,7 +78,7 @@ class GenerateAudioItemsService:
         item_keys: set[str] | None = None, missing_only: bool = False,
         fallback_only: bool = False, max_items: int | None = None,
     ) -> GenerateAudioItemsResult:
-        with self.highlight_window(deck_language) as window:
+        with self.audio_window(deck_language) as window:
             return self._execute(
                 job_id=job_id, deck_language=deck_language, window=window, item_keys=item_keys,
                 missing_only=missing_only, fallback_only=fallback_only, max_items=max_items,
@@ -102,8 +105,8 @@ class GenerateAudioItemsService:
         records = self.text_repository.list_accepted_records(job_id)
         bulk = getattr(self.lexical_repository, "audio_candidates", None)
         prefetched = None
-        if (deck_language is SupportedLanguage.DE and callable(bulk) and max_items is None
-                and records and all(r.item_key.startswith("highlight-vocabulary-de-") for r in records)):
+        if (deck_language not in {SupportedLanguage.JA, SupportedLanguage.KO}
+                and callable(bulk) and max_items is None and records):
             keys = [r.item_key for r in records if item_keys is None or r.item_key in item_keys]
             prefetched = {}
             for start in range(0, len(keys), 500):
@@ -117,8 +120,6 @@ class GenerateAudioItemsService:
             if lexical_candidate is None:
                 continue
 
-            if prefetched is not None and lexical_candidate.source_type != "kindle-highlights":
-                lexical_candidate = self.lexical_repository.get_candidate_for_item(job_id, text_record.item_key)
             require_candidate_frequency_ordering(lexical_candidate, deck_language=deck_language)
 
             from multilang.services.japanese_analysis import candidate_japanese_reading
@@ -153,7 +154,9 @@ class GenerateAudioItemsService:
                 break
             processed_records += 1
 
-            if window is not None and _candidate_source_type(lexical_candidate) == "kindle-highlights" and len(assets) == 2:
+            source = _candidate_source_type(lexical_candidate)
+            if (window is not None and len(assets) == 2 and source in PAIR_SOURCES
+                    and (source == "kindle-highlights" or self.audio_synthesis_service.settings.audio_workers == 2)):
                 window.start(assets)
                 pair = window.collect()
             else:
@@ -228,10 +231,14 @@ class GenerateAudioItemsService:
         return None
 
 
+PAIR_SOURCES = frozenset({"word-list", "frequency", "kindle-highlights"})
+
+
 class _AudioWindow:
     """At most one pair in flight. Only the calling thread touches repositories."""
 
-    def __init__(self, owner: GenerateAudioItemsService, pool: ThreadPoolExecutor):
+    def __init__(self, owner: GenerateAudioItemsService, pool: ThreadPoolExecutor, language: SupportedLanguage):
+        self.language = language
         self.owner = owner
         self.pool = pool
         self.pending = []
@@ -239,11 +246,22 @@ class _AudioWindow:
         self.result = GenerateAudioItemsResult()
 
     def accept(self, record, candidate, source_type):
-        if source_type != "kindle-highlights":
-            return
+        if source_type not in PAIR_SOURCES:
+            raise ValueError("Unsupported audio overlap source")
+        require_candidate_frequency_ordering(candidate, deck_language=self.language, source_type=source_type)
+        fields = export_field_names_for_language_and_source(language=self.language, source_type=source_type)
+        if not {"word_audio", "sentence_audio"}.issubset(fields):
+            raise ValueError("Audio overlap requires two audio fields")
         self.finish()
+        options = {}
+        if self.language is SupportedLanguage.JA:
+            from multilang.services.japanese_analysis import candidate_japanese_reading
+
+            reading = candidate_japanese_reading(candidate)
+            if reading:
+                options["japanese_reading"] = reading
         prepared = self.owner.audio_synthesis_service.prepare_item_assets(
-            language=SupportedLanguage.DE, display_word=candidate.display_form, text_record=record,
+            language=self.language, display_word=candidate.display_form, text_record=record, **options,
         )
         self.start([prepared.word_asset, prepared.sentence_asset])
 

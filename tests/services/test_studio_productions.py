@@ -224,7 +224,8 @@ def test_highlight_audio_recovery_is_bounded_and_only_for_throttling(tmp_path, t
 
 
 @pytest.mark.parametrize("action", ["partial", "audio", "export"])
-def test_highlights_resume_does_not_repeat_text(tmp_path, action):
+@pytest.mark.parametrize(("language", "kind"), [("de", "highlights"), ("fr", "highlights"), ("es", "word-list")])
+def test_resume_does_not_repeat_text(tmp_path, action, language, kind):
     job = str(uuid4())
     calls = []
     def run(args, observe):
@@ -242,6 +243,10 @@ def test_highlights_resume_does_not_repeat_text(tmp_path, action):
 
     payload = dict(id=str(uuid4()), name="DE", language="de", kind="highlights",
                    sourceExtension="txt", sourceText="Haus", highlightInput="vocabulary")
+    payload.update(language=language, kind=kind)
+    if kind == "word-list":
+        payload.pop("highlightInput")
+        payload["supportLanguage"] = "pt"
     endpoint = "/studio-api/productions"
     service, client = setup_service(tmp_path, run)
     assert client.post(endpoint, json=payload).status_code == 202

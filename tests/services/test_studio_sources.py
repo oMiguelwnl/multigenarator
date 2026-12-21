@@ -88,3 +88,21 @@ def test_korean_highlights_return_counts_only(client, monkeypatch):
     assert response.json()["candidate_count"] == 1
     assert "private" not in response.text
 
+
+
+@pytest.mark.parametrize("kind", ["highlights", "word-list"])
+def test_french_lexical_preview_separates_missing_entries(client, tmp_path, monkeypatch, kind):
+    import json
+
+    monkeypatch.setenv("MULTILANG_LEXICON_DATA_DIR", str(tmp_path))
+    (tmp_path / "fr").mkdir()
+    entry = dict(term="chat", display_form="chat", lemma="chat", definitions=["animal domestique"],
+                 definition_language="fr", part_of_speech="noun", ipa="/ʃa/")
+    (tmp_path / "fr/lexical-index.json").write_text(json.dumps({"chat": entry}), encoding="utf8")
+    data = b"chat\nchien" if kind == "word-list" else b'<div class="noteText">chat</div><div class="noteText">chien</div>'
+    response = preview(client, data, language="fr", kind=kind, mode="vocabulary",
+                       extension="txt" if kind == "word-list" else "html")
+    assert response.status_code == 200
+    result = response.json()
+    assert result["lexical_missing"] == 1
+    assert result["lexical_ready"] == result["lexical_distinct_forms"] == 1

@@ -128,11 +128,12 @@ def match_highlight_guids(
     """Explicit update only. Never infer equivalence from surface spelling alone."""
     def key(row: "ExportCardRow", senses: dict[str, str] | None):
         identity = row.identity
-        if identity.source_type != "kindle-highlights" or identity.language != SupportedLanguage.DE:
-            raise ValueError("Only German highlight updates are supported")
+        if identity.source_type not in {"kindle-highlights", "word-list"} or identity.language == SupportedLanguage.KO:
+            raise ValueError("Only compatible vocabulary updates are supported")
         sense = (senses or {}).get(identity.item_key)
         # Legacy snapshots have no sense ID. A changed definition needs explicit review.
-        return identity.item_key, identity.lemma_key, row.word, sense, None if sense else row.definitions
+        return (identity.language, identity.source_type, identity.item_key, identity.lemma_key,
+                row.word, row.word_reading, row.mandarin_word_pinyin, sense, None if sense else row.definitions)
 
     old = {key(row, previous_senses): row.note_guid for row in previous}
     if not old or len(old) != len(previous) or len(set(old.values())) != len(old):

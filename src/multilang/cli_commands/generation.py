@@ -435,7 +435,7 @@ def register_commands(cli: typer.Typer, dependencies: Dependencies) -> None:
             typer.Option("--deck-name", help="Optional deck name override for exported artifacts."),
         ] = None,
         update_from_job: Annotated[
-            str | None, typer.Option("--update-from-job", help="Reuse matching German highlight note IDs from this job.")
+            str | None, typer.Option("--update-from-job", help="Reuse matching vocabulary note IDs from a compatible highlight or word-list job.")
         ] = None,
         refresh_snapshots: Annotated[
             bool,

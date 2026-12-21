@@ -48,7 +48,7 @@ class DefinitionConsistencyRequest(DefinitionModel):
     )
 
 
-class GermanExampleAssessment(DefinitionModel):
+class ExampleAssessment(DefinitionModel):
     sense: Literal["consistent", "mismatch", "uncertain"]
     part_of_speech: Literal["consistent", "mismatch", "uncertain"]
     grammar: Literal["consistent", "mismatch", "uncertain"]
