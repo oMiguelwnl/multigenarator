@@ -985,3 +985,18 @@ def test_personal_deck_length_uses_frequency_base_with_small_margin(text, expect
         ValidationFlagCode.SENTENCE_TOO_SHORT, ValidationFlagCode.SENTENCE_TOO_LONG,
     }
     assert length_flags == ({expected_flag} if expected_flag else set())
+
+
+@pytest.mark.parametrize("term,expected", [
+    ("l'école", True), ("l’école", True), ("d'école", True), ("L'école", True),
+    ("préécole", False), ("x'école", False), ("l'école-maison", False),
+])
+def test_french_elision_preserves_whole_target(term, expected):
+    result = build_service().validate(
+        sentence=build_sentence(text=f"Mon fils a commencé {term} cette année.", target_language="fr"),
+        translation=build_translation(text="Meu filho começou a escola este ano."),
+        display_form="école", lemma="école", definitions_html="noun: Lieu où les élèves apprennent",
+        require_translation=False,
+    )
+    missing = any(f.code == ValidationFlagCode.MISSING_TARGET_LEMMA for f in result.validation_flags)
+    assert missing is not expected

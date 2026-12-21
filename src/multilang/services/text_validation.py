@@ -404,9 +404,15 @@ class TextValidationService:
             heuristic_match = False
         else:
             candidates = _match_keys(display_form) | _match_keys(lemma)
+            tokens = context.sentence_tokens
+            if context.target_language == "fr":
+                # Preserve whole lexical forms and allow known elisions only in the French fallback.
+                tokens = _tokenize(context.sentence_text.replace("’", "'"))
+                tokens += [match[1] for token in tokens
+                           if (match := re.fullmatch(r"(?:l|d|j|m|t|s|n|c|qu)'([^'\W\d_]+)", token))]
             sentence_terms = {
                 key
-                for token in context.sentence_tokens
+                for token in tokens
                 for key in _match_keys(token)
             }
             heuristic_match = not candidates.isdisjoint(sentence_terms)
