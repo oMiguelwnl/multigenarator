@@ -71,6 +71,30 @@ class CompletionTests(unittest.TestCase):
         self.approve(required=['T1', 'T2'])
         self.git('merge', '--ff-only', 'feature/example', allowed=False)
 
+    def test_ci_checks_ancestry_without_running_pr_code(self):
+        workflow = HOOKS.parent / '.github/workflows/branch-completion.yml'
+        self.assertTrue(workflow.is_file())
+        text = workflow.read_text(encoding='utf-8')
+        self.assertNotIn('pull_request_target:', text)
+        self.assertIn('persist-credentials: false', text)
+        self.assertIn('ref: ${{ github.event.pull_request.base.sha || github.sha }}', text)
+        self.assertIn('branches: [feature/branch-completion]', text)
+        self.assertIn('branches: [main, develop]', text)
+        self.assertIn('python3 -B -m unittest discover -s tests/tooling -v', text)
+        script = text.split('run: |\n', 1)[1]
+
+        def check():
+            return subprocess.run(['bash', '-c', script], cwd=self.root, capture_output=True,
+                                  env={'PATH': os.environ['PATH'], 'BASE_SHA': self.base,
+                                       'HEAD_SHA': self.head, 'GIT_CONFIG_GLOBAL': os.devnull})
+
+        ref = 'refs/remotes/origin/' + ROADMAP
+        self.assertNotEqual(check().returncode, 0)
+        self.git('update-ref', ref, self.base)
+        self.assertEqual(check().returncode, 0)
+        self.git('update-ref', ref, self.head)
+        self.assertNotEqual(check().returncode, 0)
+
     def test_atomic_source_change(self):
         self.approve()
         self.git('update-ref', '--stdin', allowed=False, stdin=(

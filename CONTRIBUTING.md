@@ -102,22 +102,37 @@ Para reversões, use `git revert --no-commit <commit>` e depois um commit com
 
 ## Validação local em todos os worktrees
 
-O hook `.githooks/commit-msg` usa apenas Python 3 e rejeita mensagens inválidas.
-A instalação é por clone. Neste repositório, o caminho absoluto aponta para
-`.worktrees/develop/.githooks`, de modo que também cobre branches antigas que
-não possuem os arquivos do hook, sem editar seus arquivos ou commits.
+Os hooks `commit-msg` e `reference-transaction` são instalados juntos no diretório
+Git comum, não em um checkout que pode mudar ou desaparecer. A configuração local
+vale para todas as worktrees do clone. Revise a origem dos dois scripts e o caminho
+efetivo em cada worktree. Se existirem outros hooks, preserve-os antes de prosseguir.
+Use somente um commit de confiança, nunca o código não revisado de um PR.
 
-Para instalar em outro clone, execute no checkout permanente de `develop`:
+Instalação em outro clone, a partir da raiz da versão revisada, em Bash:
 
 ```bash
+set -eu
+git config --show-origin --get-all core.hooksPath || true
+git diff --exit-code HEAD -- .githooks tests/tooling
+python3 -B -m unittest discover -s tests/tooling -v
+common=$(git rev-parse --path-format=absolute --git-common-dir)
+rev=$(git rev-parse HEAD)
+dest="$common/shared-hooks-$rev"
+mkdir -m 700 "$dest"
+git config --local --get core.hooksPath >"$dest/previous-path" || true
+for hook in commit-msg reference-transaction; do
+  git show "$rev:.githooks/$hook" >"$dest/$hook"
+  cmp "$dest/$hook" ".githooks/$hook"
+  chmod 700 "$dest/$hook"
+done
+git config --local core.hooksPath "$dest"
 git config --show-origin --get core.hooksPath
-# Se já houver hooks próprios, integre-os antes de substituir a configuração.
-git config --local core.hooksPath "$(pwd)/.githooks"
-python3 -m unittest discover -s tests/tooling -v
 ```
 
-Mantenha esse checkout disponível. Se mover o clone ou o worktree, atualize o
-caminho absoluto. Configuração específica de worktree pode sobrepor a configuração
+Para reverter, confira o caminho salvo em `previous-path` e restaure o valor
+local anterior; se não existia, remova apenas a chave local. Atualizar o checkout
+não altera os scripts instalados. Se mover o clone, atualize o caminho absoluto.
+Configuração específica de worktree pode sobrepor a configuração
 local; confira `git config --show-origin --get core.hooksPath` em caso de dúvida.
 Hooks locais não são transferidos automaticamente pelo clone, não validam
 commits antigos recebidos por fetch e não controlam commits feitos pela interface
@@ -126,6 +141,12 @@ novos commits destinados a `main` e `develop`. As proteções remotas exigem
 PR e o check `Conventional Commits`, sem force-push nem exclusão de branch.
 Não se exige aprovação de outra pessoa (repositório individual); discussões
 devem estar resolvidas e a base atualizada antes do merge.
+
+`Branch completion` testa a política na branch de publicação e verifica a
+ancestralidade em relação ao Roadmap 4. Nos PRs para `main` e `develop`, executa
+testes da base e inspeciona commits sem executar o código do candidato. Histórico
+ausente ou compartilhado fora da base bloqueia o job. Não envia `completion.json`,
+não substitui o aceite humano nem vira check obrigatório apenas por ser publicado.
 
 
 ### Histórico anterior à adoção

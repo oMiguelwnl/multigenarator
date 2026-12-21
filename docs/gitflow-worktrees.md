@@ -21,6 +21,13 @@ Use nomes curtos em minúsculas, com hífens. Uma tarefa corresponde a uma branc
 e um worktree. Worktrees compartilham objetos, referências e configuração Git,
 mas têm arquivos e índice próprios. Uma branch só pode estar ativa em um deles.
 
+Publique apenas a referência autorizada e os commits revisados. Não versione o
+diretório da worktree, hooks instalados, ambientes, relatórios privados ou stashes.
+Em outro clone, após `git fetch origin`, recrie o checkout com `git worktree add
+--track -b feature/branch-completion .worktrees/feature-branch-completion
+origin/feature/branch-completion` se essa branch local ainda não existir. Reinstale
+os dois hooks conforme [CONTRIBUTING.md](../CONTRIBUTING.md#validação-local-em-todos-os-worktrees).
+
 ## Base e estado da organização
 
 Organização local criada em 2026-10-23 por solicitação do usuário:
