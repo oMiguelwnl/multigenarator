@@ -261,3 +261,54 @@ def test_resume_does_not_repeat_text(tmp_path, action, language, kind):
     result = service.get(UUID(payload["id"]))
     assert result.canDownload
     assert ("parcial" in result.stage) == (action == "partial")
+
+
+def test_execution_settings_and_update_survive_restart(tmp_path, monkeypatch):
+    calls = []
+    first, second = str(uuid4()), str(uuid4())
+    jobs = iter([first, second])
+
+    def offline(self, args, observe, *, execution=None):
+        calls.append((args, execution.environment() if execution else {}))
+        if args[0] == "generate":
+            job = next(jobs)
+            observe(f"job_id={job}")
+            if job == second:
+                observe('studio_metrics={"requests":4,"priced":3,"cost":0.03}')
+                raise RuntimeError("interrupted")
+        elif args[0] == "export":
+            job = args[args.index("--job-id") + 1]
+            path = Path(args[args.index("--output-dir") + 1]) / f"{job}.apkg"
+            path.write_bytes(b"fixture")
+            observe(f"artifact_path={path}")
+            observe("card_count=1")
+
+    monkeypatch.setattr(ProductionService, "_cli", offline)
+    endpoint = "/studio-api/productions"
+    original = dict(id=str(uuid4()), name="DE", language="de", kind="highlights",
+                    sourceExtension="txt", sourceText="Haus", highlightInput="vocabulary")
+    options = dict(audioWorkers=2, overlapAudio=True, sentenceStrategy="on_repair")
+    update = original | dict(id=str(uuid4()), updateFrom=original["id"], execution=options)
+    for body in (original, update):
+        service, client = setup_service(tmp_path, None)
+        assert client.post(endpoint, json=body).status_code == 202
+        service.close()
+    service, client = setup_service(tmp_path, None)
+    incompatible = original | dict(id=str(uuid4()), language="fr", updateFrom=original["id"])
+    assert client.post(endpoint, json=incompatible).status_code == 409
+    assert client.post(endpoint, json=original | {"execution": {"audioWorkers": 3}}).status_code == 422
+    assert client.post(endpoint, json=incompatible | {"execution": options}).status_code == 422
+    detail = endpoint + "/" + update["id"]
+    assert client.post(detail + "/repair", json={"id": str(uuid4())}).status_code == 202
+    service.close()
+    assert client.get(detail).json()["execution"] == options
+    assert client.get(detail).json()["priorCost"] == 0.03
+    assert client.get(detail).json()["priorPriced"] == 3
+    assert client.get(detail).json()["priorRequests"] == 4
+    assert calls[0][1] == {}
+    assert calls[2][1] == calls[3][1] == calls[4][1]
+    assert calls[2][1]["MULTILANG_AUDIO_WORKERS"] == "2"
+    assert calls[2][1]["MULTILANG_OVERLAP_AUDIO"] == "true"
+    assert calls[2][1]["MULTILANG_HIGHLIGHT_DE_CANDIDATES"] == "on_repair"
+    assert calls[-1][0][-2:] == ["--update-from-job", first]
+    assert service.resolve_package(UUID(original["id"])).read_bytes() == b"fixture"

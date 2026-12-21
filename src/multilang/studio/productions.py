@@ -40,6 +40,25 @@ def catalog() -> dict[str, list[str]]:
     return rows
 
 
+class ExecutionOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    audioWorkers: int | None = Field(default=None, ge=1, le=2)
+    overlapAudio: bool | None = None
+    sentenceStrategy: Literal["single", "dual", "on_repair"] | None = None
+
+    def environment(self) -> dict[str, str]:
+        env = {}
+        if self.audioWorkers is not None:
+            env["MULTILANG_AUDIO_WORKERS"] = str(self.audioWorkers)
+            env["MULTILANG_HIGHLIGHT_AUDIO_WORKERS"] = str(self.audioWorkers)
+        if self.overlapAudio is not None:
+            env["MULTILANG_OVERLAP_AUDIO"] = str(self.overlapAudio).lower()
+            env["MULTILANG_HIGHLIGHT_OVERLAP_AUDIO"] = str(self.overlapAudio).lower()
+        if self.sentenceStrategy is not None:
+            env["MULTILANG_HIGHLIGHT_DE_CANDIDATES"] = self.sentenceStrategy
+        return env
+
+
 class ProductionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     id: UUID
@@ -51,9 +70,21 @@ class ProductionRequest(BaseModel):
     highlightInput: Literal["text", "vocabulary"] = "text"
     sourceExtension: Literal["txt", "html", "htm"] | None = None
     sourceText: str | None = Field(default=None, max_length=MAX_SOURCE_BYTES)
+    execution: ExecutionOptions | None = Field(default=None, exclude_if=lambda value: value is None)
+    updateFrom: UUID | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def valid_combination(self):
+        vocabulary = self.kind == "highlights" and self.highlightInput == "vocabulary"
+        if self.updateFrom and (self.language == "ko" or not (vocabulary or self.kind == "word-list")):
+            raise ValueError("unsupported deck update")
+        if self.execution:
+            if self.kind not in GENERIC:
+                raise ValueError("unsupported execution options")
+            if self.execution.overlapAudio and self.language in {"ko", "la"}:
+                raise ValueError("unsupported audio overlap")
+            if self.execution.sentenceStrategy and not (vocabulary and self.language == "de"):
+                raise ValueError("unsupported sentence strategy")
         if not self.name.strip() or any(ord(char) < 32 for char in self.name):
             raise ValueError("invalid name")
         if self.kind not in catalog()[self.language.value]:
@@ -172,10 +203,17 @@ class Production(BaseModel):
     jobId: UUID | None = None
     canDownload: bool = False
     progress: ProductionProgress | None = None
+    priorRequests: int = 0
+    priorPriced: int = 0
+    priorCost: float = 0.0
+    highlightInput: Literal["text", "vocabulary"] | None = None
+    execution: ExecutionOptions | None = None
+    updateFrom: UUID | None = None
 
 
 class _Receipt(Production):
     fingerprint: str
+    previousJob: UUID | None = None
     repairIds: list[UUID] = Field(default_factory=list)
 
 
@@ -187,7 +225,7 @@ class ProductionService:
         self.exports = self.root / Settings(_env_file=self.root / ".env").export_output_dir / "studio"
         self._lock = RLock()
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="studio-production")
-        self._run_command = run_command or self._cli
+        self._run_command = run_command
         lease = self._try_lease()
         if lease:
             with lease:
@@ -274,10 +312,21 @@ class ProductionService:
                 if existing := previous_request():
                     lease.close()
                     return existing
+                previous_job = None
+                if req.updateFrom:
+                    previous = self._read(req.updateFrom)
+                    if (previous.status != "completed" or not previous.jobId or previous.kind != req.kind
+                            or previous.language != req.language.value
+                            or previous.supportLanguage != (req.supportLanguage or req.language.value)
+                            or (req.kind == "highlights" and previous.highlightInput != "vocabulary")):
+                        raise HTTPException(409, "Selecione uma produção concluída com os mesmos idiomas e material.")
+                    previous_job = previous.jobId
                 now = datetime.now(UTC)
                 row = _Receipt(id=req.id, name=req.name.strip(), language=req.language.value,
                                supportLanguage=req.supportLanguage or req.language.value, kind=req.kind, status="queued",
                                stage="Fila", message="Aguardando execução.", createdAt=now,
+                               highlightInput=req.highlightInput if req.kind == "highlights" else None,
+                               execution=req.execution, updateFrom=req.updateFrom, previousJob=previous_job,
                                updatedAt=now, fingerprint=fingerprint)
                 self._save(row)
                 self._pool.submit(self._execute, row.model_copy(), req, lease)
@@ -309,6 +358,11 @@ class ProductionService:
                 if row.status != "failed":
                     raise HTTPException(409, "A situação da produção mudou. Atualize a página.")
                 row.repairIds.append(attempt)
+                if row.progress:
+                    row.priorRequests += row.progress.requests
+                    if row.progress.cost is not None:
+                        row.priorPriced += row.progress.priced
+                        row.priorCost += row.progress.cost
                 self._set(row, status="queued", stage="Fila", message="Aguardando correção.", progress=None)
                 self._pool.submit(self._execute, row.model_copy(), None, lease, action)
                 return row
@@ -316,8 +370,10 @@ class ProductionService:
                 lease.close()
                 raise
 
-    def _cli(self, args: list[str], observe: Callable[[str], None]) -> None:
+    def _cli(self, args: list[str], observe: Callable[[str], None], *, execution: ExecutionOptions | None = None) -> None:
         env = os.environ.copy()
+        if execution:
+            env.update(execution.environment())
         env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(self.root / "src"), env.get("PYTHONPATH"))))
         env.update(PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1",
                    MULTILANG_STUDIO_CONNECTIONS_ENABLED="1", MULTILANG_STUDIO_PROGRESS="1")
@@ -335,6 +391,14 @@ class ProductionService:
             (self.state / str(id) / f"source.{extension}").unlink(missing_ok=True)
 
     def _execute(self, row: _Receipt, req: ProductionRequest | None, lease, action: RepairAction = "repair") -> None:
+        def run(args, observe):
+            if self._run_command is not None:
+                self._run_command(args, observe)
+            elif row.execution and args[0] != "export":
+                self._cli(args, observe, execution=row.execution)
+            else:
+                self._cli(args, observe)
+
         output = self.exports / str(row.id)
         failure = "Confira a conexão com o banco, os provedores e os dados do idioma."
         with lease:
@@ -361,10 +425,10 @@ class ProductionService:
                 if req is None:
                     if action == "repair":
                         self._set(row, status="running", stage="Correção", message="Corrigindo itens pendentes.")
-                        self._run_command(["repair-text", "--job-id", str(row.jobId)], observe)
+                        run(["repair-text", "--job-id", str(row.jobId)], observe)
                     if action in {"repair", "audio"}:
                         self._set(row, status="running", stage="Áudio", message="Sintetizando áudios ausentes.")
-                        self._run_command(["synthesize-audio", "--job-id", str(row.jobId), "--missing-only"], observe)
+                        run(["synthesize-audio", "--job-id", str(row.jobId), "--missing-only"], observe)
                 elif req.kind in GENERIC:
                     self._set(row, status="running", stage="Vocabulário", message="Preparando a fonte.")
                     args = ["generate", "--language", req.language.value, "--source", req.kind]
@@ -379,7 +443,7 @@ class ProductionService:
                             path = self.state / str(row.id) / f"source.{req.sourceExtension}"
                             path.write_bytes(req.sourceText.encode("utf-8"))
                             args += ["--input-file", str(path)]
-                        self._run_command(args, observe)
+                        run(args, observe)
                     finally:
                         if req.sourceText is not None:
                             self._clear_sources(row.id)
@@ -398,7 +462,7 @@ class ProductionService:
                         progress.repairing = True
                         progress.audio = None
                         progress.pairs = progress.syntheses = progress.reusedAudio = 0
-                        self._run_command(["synthesize-audio", "--job-id", str(row.jobId), "--missing-only"], observe)
+                        run(["synthesize-audio", "--job-id", str(row.jobId), "--missing-only"], observe)
                         progress.failedAudio += max(0, expected - (progress.audio or 0))
                         progress.audio = before + (progress.audio or 0)
                         progress.repairing = False
@@ -416,6 +480,9 @@ class ProductionService:
                             "--output-dir", str(output), "--deck-name", row.name]
                     if req is None:
                         args.append("--refresh-snapshots")
+                    if row.previousJob:
+                        args.extend(["--update-from-job", str(row.previousJob)])
+                        failure = "Não foi possível atualizar o pacote. Confira os itens em comum, os idiomas e as pendências."
                     if action == "partial":
                         args.append("--allow-partial")
                 else:
@@ -427,7 +494,7 @@ class ProductionService:
                     if sep and key in {"artifact_path", "card_count", "export_status"}:
                         summary[key] = value
 
-                self._run_command(args, observe_export)
+                run(args, observe_export)
                 package = self._package(row)
                 partial = summary.get("export_status") == "partial"
                 if int(summary.get("card_count", 0)) <= 0 or (partial and action != "partial"):

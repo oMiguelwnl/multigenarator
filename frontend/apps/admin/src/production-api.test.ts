@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { repairProduction, startProduction } from './production-api.ts';
+import { modelCost, repairProduction, startProduction, updateCandidates } from './production-api.ts';
 import { productionResult } from './result-api.ts';
 
 Object.defineProperty(globalThis, 'location', { value: new URL('http://127.0.0.1/') });
@@ -54,4 +54,33 @@ test('review requests retain search terms, note revisions and raw PNG bytes', as
   assert.equal(new URL(calls[2].url).searchParams.get('revision'), 'rev');
   assert.equal(new URL(calls[2].url).searchParams.get('field'), 'Picture');
   assert.deepEqual(await calls[3].json(), { revision: 'rev', fields: { Picture: '' } });
+});
+
+test('update candidates require the same mode and language, and completed jobs', async t => {
+  const calls = recordRequests(t);
+  const draft = { id: 'new', language: 'Alemão', supportLanguage: 'pt', name: 'Exemplos',
+    kind: 'Destaques de leitura', highlightInput: 'vocabulary', updateFrom: 'old',
+    execution: { audioWorkers: 2, overlapAudio: true, sentenceStrategy: 'on_repair' } } as const;
+  const old = { id: 'old', language: 'de', supportLanguage: 'de', kind: 'highlights',
+    jobId: 'backend-id', status: 'completed', highlightInput: 'vocabulary' };
+  assert.deepEqual(updateCandidates(draft, [old, { ...old, language: 'es' }, { ...old, status: 'failed' },
+    { ...old, highlightInput: 'text' }, { ...old, jobId: null }]), [old]);
+  await startProduction(draft, draft.id);
+  const request = await calls[0].json();
+  assert.equal(request.updateFrom, 'old');
+  assert.deepEqual(request.execution, draft.execution);
+  await startProduction({ ...draft, language: 'Coreano', highlightInput: 'text' }, 'ko');
+  const korean = await calls[1].json();
+  assert.deepEqual(korean.execution, { audioWorkers: 2 });
+  assert.equal(korean.updateFrom, undefined);
+});
+
+test('cost coverage distinguishes missing, partial and free usage', () => {
+  assert.deepEqual(modelCost({ requests: 4, priced: 3, cost: 0.03 }), { requests: 4, priced: 3, coverage: 75, partial: true, value: 0.03 });
+  assert.deepEqual(modelCost({ requests: 2, priced: 2, cost: 0 }), { requests: 2, priced: 2, coverage: 100, partial: false, value: 0 });
+  assert.equal(modelCost({ requests: 2, priced: 0, cost: null }).value, null);
+  assert.equal(modelCost({ requests: 0, priced: 0, cost: null }).coverage, null);
+  const resumed = modelCost({ requests: 2, priced: 1, cost: 0.01 }, { priorRequests: 2, priorPriced: 2, priorCost: 0.02 });
+  assert.equal(resumed.coverage, 75);
+  assert.equal(resumed.value, 0.03);
 });

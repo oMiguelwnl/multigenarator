@@ -3,13 +3,14 @@ import { createRoot } from 'react-dom/client';
 import { saveProductionDraft, availableSupportLanguages, isSupportLanguageAllowed, changeStudyLanguage, changeMaterial, supportLanguageLabels } from './model';
 import type { Draft } from './model';
 import { LANGUAGE_CODES } from './anki-preview';
-import { type RepairAction, materialId, materialLabels, languageName, repairProduction, startProduction, statusLabels, usesStudyLanguage } from './production-api';
+import { capabilities, updateCandidates, type RepairAction, materialId, materialLabels, languageName, repairProduction, startProduction, statusLabels, usesStudyLanguage } from './production-api';
 import { useProductions } from './use-productions';
 import { RealProductionResult } from './RealProductionResult';
 import { ProductionStatus, ProgressPanel } from './ProductionProgress';
 import { sourceKindFor } from './source-files';
 import { SourceFileInput } from './SourceFileInput';
 import { AnkiTemplatePreview } from './AnkiTemplatePreview';
+import { ExecutionControls } from './ExecutionControls';
 import { Connections } from './Connections';
 import { SelectMenu } from './SelectMenu';
 import './styles.css';
@@ -117,7 +118,9 @@ function App() {
   const kind = materialId(draft.kind);
   const offered = kind && catalog[languageCode]?.includes(kind);
   const compatibleSupport = ['frequency', 'word-list', 'highlights'].includes(kind ?? '') || draft.supportLanguage === 'pt';
-  const canStart = offered && compatibleSupport && (!sourceKind || (draft.attachment && previewReady));
+  const candidates = updateCandidates(draft, items);
+  const missingBase = !!draft.updateFrom && !candidates.some(job => job.id === draft.updateFrom);
+  const canStart = !missingBase && offered && compatibleSupport && (!sourceKind || (draft.attachment && previewReady));
   const matching = (name: string) => name.toLocaleLowerCase().includes(productionQuery.trim().toLocaleLowerCase());
   const visibleDrafts = drafts.filter(d => !items.some(job => job.id === d.id));
   const completed = items.filter(job => job.status === 'completed');
@@ -207,19 +210,19 @@ function App() {
             <div className="two-fields">
               <label>Idioma estudado<SelectMenu value={draft.language} onChange={value => {
                 const next = changeStudyLanguage(draft, value);
-                setDraft(next);
+                setDraft({ ...next, updateFrom: undefined, execution: undefined });
                 if (next.highlightInput !== draft.highlightInput) setToast('Para coreano, o apoio é português e os destaques usam o modo de trechos de leitura.');
                 else if (next.supportLanguage !== draft.supportLanguage) setToast('Para coreano, o idioma de apoio foi ajustado para português.');
               }} options={['Inglês', 'Coreano', 'Japonês', 'Latim', 'Espanhol', 'Francês', 'Alemão', 'Italiano', 'Português', 'Polonês', 'Turco', 'Romeno', 'Russo', 'Holandês', 'Mandarim', 'Tcheco', 'Dinamarquês', 'Finlandês', 'Grego', 'Croata', 'Húngaro', 'Norueguês', 'Sueco'].map(l => ({ value: l, label: l }))}/></label>
               {usesStudyLanguage(draft) ? <label>Idioma das definições<input readOnly value={draft.language}/></label> : <label>Idioma de apoio<SelectMenu value={draft.supportLanguage} disabled={draft.language === 'Coreano'} describedBy={draft.language === 'Coreano' ? 'support-language-help korean-support-constraint' : 'support-language-help'} onChange={value => {
-                if (isSupportLanguageAllowed(draft.language, value)) setDraft({ ...draft, supportLanguage: value });
+                if (isSupportLanguageAllowed(draft.language, value)) setDraft({ ...draft, supportLanguage: value, updateFrom: undefined });
               }} options={availableSupportLanguages(draft.language).map(code => ({ value: code, label: supportLanguageLabels[code] }))}/></label>}
             </div>
             <p className="field-note support-language-help" id="support-language-help">{usesStudyLanguage(draft) ? 'As definições e os exemplos usam o idioma estudado.' : 'Idioma das definições, traduções das frases e rótulos dos cartões deste deck. O aplicativo continua em português.'}</p>
             {draft.language === 'Coreano' && <p className="field-note language-constraint" id="korean-support-constraint">Para coreano, apenas português está disponível como idioma de apoio.</p>}
             <label>Tipo de material<SelectMenu value={draft.kind} onChange={value => {
               const next = changeMaterial(draft, value);
-              setDraft(next);
+              setDraft({ ...next, updateFrom: undefined, execution: undefined });
               if (draft.attachment && !next.attachment) setToast('O tipo de material mudou. Selecione o arquivo adequado para esta modalidade.');
             }} options={['Frequência', 'Lista personalizada', 'Destaques de leitura', 'Escrita e fundamentos', 'Pronúncia e fonética', 'Gramática', 'Latim clássico'].map(k => ({ value: k, label: k }))}/></label>
             <p className="field-note">As modalidades disponíveis dependem do idioma e dos recursos do backend.</p>
@@ -227,15 +230,17 @@ function App() {
           <fieldset disabled={busy}><legend><span className="number">02</span> Conteúdo e apresentação</legend>
             {sourceKind ? <>
               {sourceKind === 'highlights' && <><label>O que os destaques contêm?<SelectMenu value={draft.highlightInput ?? 'text'} disabled={draft.language === 'Coreano'} describedBy="highlight-input-help" onChange={mode => {
-                if (mode === 'text' || (mode === 'vocabulary' && draft.language !== 'Coreano')) setDraft({ ...draft, highlightInput: mode });
+                if (mode === 'text' || (mode === 'vocabulary' && draft.language !== 'Coreano')) setDraft({ ...draft, highlightInput: mode, updateFrom: undefined, execution: undefined });
               }} options={[{ value: 'text', label: 'Trechos de leitura — extrair palavras' }, { value: 'vocabulary', label: 'Palavras ou expressões — um item por destaque' }]}/></label><p className="field-note highlight-input-help" id="highlight-input-help">{draft.language === 'Coreano' ? 'Coreano usa apenas trechos de leitura para análise linguística.' : draft.highlightInput === 'vocabulary' ? 'Cada destaque será tratado como uma palavra ou expressão. Para uma lista simples com um item por linha, use Lista personalizada.' : 'Confira na prévia as palavras reconhecidas nos trechos.'}</p></>}
               <SourceFileInput key={`${draft.id}:${draft.kind}`} kind={sourceKind} languageCode={languageCode} support={draft.supportLanguage} highlightMode={draft.highlightInput ?? 'text'} onPreviewReady={setPreviewReady} attachment={draft.attachment} disabled={busy} onBusyChange={setReadingFile} onChange={attachment => setDraft(previous => previous.id === draft.id && previous.kind === draft.kind ? { ...previous, attachment } : previous)}/>
             </> : draft.kind === 'Frequência' ? <label>Nível de frequência<SelectMenu value={String(draft.level ?? 1)} onChange={value => setDraft({ ...draft, level: Number(value) })} options={[1, 2, 3].map(level => ({ value: String(level), label: `Nível ${level}` }))}/></label> : null}
             <AnkiTemplatePreview key={`${draft.kind}:${draft.language}`} deckType={draft.kind} language={draft.language}/>
           </fieldset>
-          <fieldset><legend><span className="number">03</span> Execução</legend><p>Ao gerar, o Estúdio executa o fluxo da modalidade selecionada. Os serviços de texto, tradução e áudio configurados podem ter custo.</p></fieldset>
-          <div className="form-actions"><button type="button" className="button secondary" disabled={busy || readingFile || savingDraft || loadingDrafts} onClick={saveDraft}>{savingDraft ? 'Salvando…' : 'Salvar rascunho'}</button><button className="button primary" disabled={busy || readingFile || savingDraft || !canStart}>{busy ? 'Iniciando…' : 'Gerar produção'}</button></div>
-          {!canStart && <p className="field-note" role="status">{!offered ? 'A geração desta combinação está indisponível no serviço local.' : !compatibleSupport ? 'Esta modalidade requer português como idioma de apoio.' : 'Anexe um arquivo com itens reconhecidos na prévia.'}</p>}
+          <fieldset disabled={busy}><legend><span className="number">03</span> Execução</legend>
+            {capabilities(draft).audio && <ExecutionControls draft={draft} setDraft={setDraft} candidates={candidates} missingBase={missingBase}/>}
+            <p>Ao gerar, o Estúdio executa o fluxo da modalidade selecionada. Os serviços de texto, tradução e áudio configurados podem ter custo.</p></fieldset>
+          <div className="form-actions"><button type="button" className="button secondary" disabled={busy || readingFile || savingDraft || loadingDrafts} onClick={saveDraft}>{savingDraft ? 'Salvando…' : 'Salvar rascunho'}</button><button className="button primary" disabled={busy || readingFile || savingDraft || !canStart}>{busy ? 'Iniciando…' : draft.updateFrom ? 'Gerar atualização' : 'Gerar produção'}</button></div>
+          {!canStart && !missingBase && <p className="field-note" role="status">{!offered ? 'A geração desta combinação está indisponível no serviço local.' : !compatibleSupport ? 'Esta modalidade requer português como idioma de apoio.' : 'Anexe um arquivo com itens reconhecidos na prévia.'}</p>}
         </form>
         <aside className="summary panel"><h2>Sua produção</h2><dl><dt>Idioma estudado</dt><dd>{draft.language}</dd>{!usesStudyLanguage(draft) && <><dt>Idioma de apoio</dt><dd>{supportLanguageLabels[draft.supportLanguage]}</dd></>}<dt>Material</dt><dd>{draft.kind}</dd>{sourceKind && <><dt>Arquivo</dt><dd>{draft.attachment?.file.name ?? 'Ainda não anexado'}</dd></>}</dl></aside>
         </div>
@@ -253,7 +258,8 @@ function App() {
             <p>A exportação parcial deixa de fora os textos pendentes e exige áudio válido nos cartões incluídos.</p>
             <button className="button secondary" disabled={busy} onClick={() => repair('partial')}>Exportar apenas aprovados</button></> }
           </details>}
-        {!!activeJob.progress?.total && (activeJob.canDownload ? <details className="run-summary"><summary>Ver métricas da produção</summary><ProgressPanel job={activeJob} disconnected={false}/></details> : <ProgressPanel job={activeJob} disconnected={!!connectionError}/>)}
+        {activeJob.updateFrom && <p className="field-note">Atualização de <button className="button secondary" onClick={() => go('result', activeJob.updateFrom!)}>{items.find(item => item.id === activeJob.updateFrom)?.name ?? 'Produção anterior'}</button></p>}
+        {activeJob.progress && (activeJob.progress.total > 0 || activeJob.progress.audio !== null || !!activeJob.priorRequests || activeJob.progress.requests > 0) && (activeJob.canDownload ? <details className="run-summary"><summary>Ver métricas da produção</summary><ProgressPanel job={activeJob} disconnected={false}/></details> : <ProgressPanel job={activeJob} disconnected={!!connectionError}/>)}
         {activeJob.canDownload && <RealProductionResult key={activeJob.id} productionId={activeJob.id}/>}</> : <div className="panel empty"><p>Abra uma produção para acompanhar a execução ou revisar seus cartões.</p><button className="button secondary" onClick={() => go('productions')}>Ver produções</button></div>}</>}
       <footer className="page-footer"><span className="page-footer-brand"><BrandMark/><span className="footer-caption">Estúdio de produção</span></span><span>Estúdio local</span></footer>
       </div>

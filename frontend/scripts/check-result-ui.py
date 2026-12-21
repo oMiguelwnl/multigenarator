@@ -97,6 +97,7 @@ def main():
         editor = page.get_by_label("Definition", exact=True)
         editor.fill("updated")
         page.get_by_role("button", name="Salvar texto").click()
+        expect(page.get_by_text("Alteração salva.", exact=True)).to_be_visible()
         expect(editor).to_have_value("updated")
         assert note["fields"][0]["text"] == "updated"
         editor.fill("unsaved")

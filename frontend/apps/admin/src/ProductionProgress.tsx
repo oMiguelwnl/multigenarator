@@ -1,5 +1,5 @@
 import type { Production, ProductionProgress } from './production-api';
-import { statusLabels } from './production-api';
+import { modelCost, statusLabels } from './production-api';
 
 const number = (n: number, digits = 0) => n.toLocaleString('pt-BR', {
   minimumFractionDigits: digits, maximumFractionDigits: digits,
@@ -42,7 +42,8 @@ function Metric({ label, value, color }: { label: string; value: string; color?:
 
 export function ProgressPanel({ job, disconnected }: { job: Production; disconnected: boolean }) {
   const p = job.progress;
-  if (!p?.total) return null;
+  if (!p) return null;
+  const cost = modelCost(p, job);
   const running = job.status === 'running';
   const updated = Date.parse(job.updatedAt);
   const stale = running && (disconnected || Date.now() - updated > 90000);
@@ -56,7 +57,7 @@ export function ProgressPanel({ job, disconnected }: { job: Production; disconne
       <strong>{p.repairing ? 'Tentativa de correção' : 'Produção'} · {duration(elapsed)}</strong>
       <span>{stale ? 'Sem dados recentes · ' : ''}Última atualização às {new Date(updated).toLocaleTimeString('pt-BR')}</span>
     </header>
-    <div className="run-section">
+    {p.total > 0 && <div className="run-section">
       <div className="run-line"><h2>Textos processados</h2>
         <strong>{number(p.processed)} de {number(p.total)} · {number(100 * p.processed / p.total, 1)}%</strong>
       </div>
@@ -71,12 +72,12 @@ export function ProgressPanel({ job, disconnected }: { job: Production; disconne
         {running && !stale && remaining > 0 && p.processed >= 3 && <> · Cerca de {number(Math.ceil(remaining / rate))} min para terminar os textos</>}
       </p>}
       {p.blocked > 0 && <p className="warn">Bloqueios temporários de chamadas ao provedor · {number(p.blocked)}</p>}
-    </div>
+    </div>}
     <div className="run-section">
       <div className="run-line"><h2>Áudio</h2>
         {p.audio !== null && <strong>{number(audio - p.failedAudio)}{expected > 0 && <> de {number(expected)}</>} gravações prontas</strong>}
       </div>
-      {p.audio === null ? <p>{running ? 'A síntese começa após a validação dos textos.' : 'A síntese não foi iniciada.'}</p> : <>
+      {p.audio === null ? <p>{running && job.execution?.overlapAudio ? 'Os pares são preparados à medida que os textos são aprovados.' : running ? 'A síntese começa após a validação dos textos.' : 'A síntese não foi iniciada.'}</p> : <>
         <Meter label="Gravações processadas" done={audio} total={expected} attention={p.failedAudio}/>
         <dl>
           {expected > 0 && <Metric label="Faltam processar" value={number(Math.max(0, expected - audio))}/>}
@@ -88,15 +89,17 @@ export function ProgressPanel({ job, disconnected }: { job: Production; disconne
     </div>
     <div className="run-section">
       <h2>Chamadas e consumo</h2>
+      {!!job.priorRequests && <p>O custo e a cobertura incluem as tentativas anteriores. Os demais contadores mostram esta etapa.</p>}
       <dl>
         <Metric label="Chamadas ao modelo" value={number(p.requests)}/>
         <Metric label="Tokens informados" value={p.tokens === null ? '—' : number(p.tokens)}/>
-        <Metric label="Custo do modelo" value={p.cost === null ? '—' : 'US$ ' + number(p.cost, 5)}/>
+        <Metric label={cost.partial ? 'Custo parcial do modelo' : 'Custo do modelo'} value={cost.value === null ? 'Indisponível' : 'US$ ' + number(cost.value, 7)}/>
+        <Metric label="Chamadas com preço" value={cost.coverage === null ? '—' : number(cost.coverage, 1) + '%'} color={cost.partial ? 'warn' : undefined}/>
         <Metric label="Sínteses de áudio" value={number(p.syntheses)}/>
       </dl>
       <p>Cache de texto · {number(p.hits)} acertos em {number(p.cache)} consultas
         {p.ram !== null && <> · RAM do gerador · {number(p.ram)} MiB</>}</p>
-      {p.requests > 0 && <p>{p.priced ? `Custo informado em ${number(p.priced)} de ${number(p.requests)} chamadas, sem áudio.` : 'Custo não informado pelo modelo.'}</p>}
+      {cost.requests > 0 && <p>{cost.value !== null ? `Custo informado em ${number(cost.priced)} de ${number(cost.requests)} chamadas, sem áudio.` : 'Custo não informado pelo modelo.'}</p>}
     </div>
     {(p.imported !== null || p.exported !== null) && <footer className="panel-footer">
       {p.imported !== null && <span>{number(p.imported)} destaques · {number(p.duplicates)} repetições · {number(p.excluded)} bloqueados na importação</span>}
