@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import pytest
+
+from multilang.services import tatoeba_sentence_source
 from multilang.services.tatoeba_sentence_source import TatoebaCandidateRow, TatoebaSentenceSource
 
 
@@ -20,6 +23,26 @@ class FakeCandidateProvider:
         translation_target_language: str,
     ) -> list[TatoebaCandidateRow]:
         return list(self.rows)
+
+
+def test_api_provider_refuses_offline_before_transport(monkeypatch):
+    monkeypatch.setenv("MULTILANG_FORBID_NETWORK", "1")
+    calls = []
+    monkeypatch.setattr(
+        tatoeba_sentence_source.urllib.request,
+        "urlopen",
+        lambda *_args, **_kwargs: calls.append("network"),
+    )
+    provider = tatoeba_sentence_source.TatoebaApiCandidateProvider()
+
+    with pytest.raises(RuntimeError, match="Network access is disabled"):
+        provider.search_candidates(
+            display_form="harbor",
+            lemma="harbor",
+            target_language="en",
+            translation_target_language="pt",
+        )
+    assert calls == []
 
 
 def build_row(
