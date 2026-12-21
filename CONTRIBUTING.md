@@ -11,6 +11,44 @@ Consulte o [fluxo Gitflow com worktrees](docs/gitflow-worktrees.md).
 A feature `feature/roadmap-4-0-native-architecture` continua em execução e
 permanece separada das branches permanentes. A Monarch legada é preservada.
 
+## Conclusão antes de integrar ou excluir
+
+Conferir a especificação, tarefas originais (incluindo subtarefas), critérios de aceite,
+adiamentos explicitamente autorizados e resultados de regressão na base proposta.
+Um teste verde, status limpo ou ancestralidade **não** substitui uma revisão independente
+nem o pedido explícito do responsável. Não assinar pelo usuário. Revalidar a cada mudança.
+
+O hook local `reference-transaction` recusa movimentação de `main` e `develop` sem
+aceite, inclusive avanço rápido e commit direto. Aceita apenas avanço da base até a
+ponta revista ou integração com exatamente esses dois pais e a árvore revista. Bloqueia
+histórico novo compartilhado com Roadmap 4 local/origin até revisão da política.
+Nunca excluir `main`, `develop`, `Monarch`, `safety/*` ou Roadmap 4.
+
+O revisor mantém um único `completion.json` em `git rev-parse --git-common-dir`,
+fora da árvore versionada. Não guardar credenciais. Antes de agir, conferir:
+
+- `action`: `merge` ou `delete`; `source` e `target`: nomes locais curtos, distintos;
+  `target` é `develop` ou `main`. `head` e `base`: hashes completos atuais respectivamente.
+- `tree`: hash da árvore do resultado revisado, não do commit. Para avanço rápido,
+  usar a árvore da ponta; para exclusão, a do destino já integrado. Não aprovar conflitos
+  ainda não resolvidos. Não executar o merge para descobrir se está autorizado.
+- `required`: lista completa de IDs do plano original; `tasks` e `evidence`: mapas com
+  exatamente os mesmos IDs, respectivamente valor `PASS` e referência verificável ao
+  resultado de cada tarefa. `blockers`: lista vazia; `verdict`: `PASS`.
+- `author` e `reviewer`: pessoas distintas; `approval`: referência à autorização explícita
+  para esta operação. Retirar o registro após uso. Não reaproveitar para outra operação.
+- Exclusão exige novo aceite com `data_checked: true`, ponta já contida no destino e
+  inspeção **antes** de remover a worktree: `git status --short -uall --ignored`, serviços,
+  decks, caches úteis e backups. O hook não intercepta a remoção do diretório.
+
+Limites: a verificação protege referências locais neste clone SHA-1, não operações no
+GitHub ou em outro clone. Ela não autentica identidades, não lê provas externas nem
+descobre tarefas omitidas também da lista original declarada. A revisão humana continua
+obrigatória. Um veto de atualização pode ocorrer depois de o Git alterar o índice ou
+arquivos; verificar o estado sem descartar mudanças. Não usar para substituir os PRs,
+os checks remotos ou as proteções existentes. Manter os dois hooks executáveis juntos
+em diretório confiável e estável e conferir `git config --show-origin --get core.hooksPath`.
+
 ## Mensagens de commit
 
 Todos os novos commits, em todas as branches, seguem
