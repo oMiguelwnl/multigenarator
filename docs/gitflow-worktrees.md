@@ -74,15 +74,19 @@ git worktree list
 ```
 
 Os exemplos seguintes pressupõem que a migração já criou `main` e `develop`.
-Se houver remoto, atualize as referências com `git fetch --prune origin` e
-sincronize a base no worktree que a possui, com `git merge --ff-only
-origin/develop`. Se houver divergência, revise-a antes de continuar.
+Se houver remoto, atualize as referências com `git fetch origin`. Para iniciar
+uma tarefa sem mover `develop` local, use a ponta revisada de `origin/develop`
+como base no comando abaixo. Para sincronizar a branch permanente local após
+um PR, use o aceite `sync` descrito em [CONTRIBUTING.md](../CONTRIBUTING.md) e
+avance até o SHA exato revisado. Se houver divergência, não force o avanço.
 
 Crie o diretório a partir da raiz do checkout principal:
 
 ```bash
 mkdir -p .worktrees
-git worktree add -b feature/minha-tarefa .worktrees/feature-minha-tarefa develop
+# Confira base_sha antes de criar a worktree; sem remoto, use develop na resolução.
+base_sha=$(git rev-parse --verify origin/develop)
+git worktree add -b feature/minha-tarefa .worktrees/feature-minha-tarefa "$base_sha"
 cd .worktrees/feature-minha-tarefa
 uv sync --locked --extra dev
 ```

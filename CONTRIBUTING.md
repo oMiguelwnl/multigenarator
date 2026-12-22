@@ -27,7 +27,8 @@ Nunca excluir `main`, `develop`, `Monarch`, `safety/*` ou Roadmap 4.
 O revisor mantém um único `completion.json` em `git rev-parse --git-common-dir`,
 fora da árvore versionada. Não guardar credenciais. Antes de agir, conferir:
 
-- `action`: `merge` ou `delete`; `source` e `target`: nomes locais curtos, distintos;
+- `action`: `merge`, `sync` ou `delete`; para merge ou exclusão, `source` e `target`
+  são nomes locais curtos, distintos;
   `target` é `develop` ou `main`. `head` e `base`: hashes completos atuais respectivamente.
 - `tree`: hash da árvore do resultado revisado, não do commit. Para avanço rápido,
   usar a árvore da ponta; para exclusão, a do destino já integrado. Não aprovar conflitos
@@ -37,6 +38,11 @@ fora da árvore versionada. Não guardar credenciais. Antes de agir, conferir:
   resultado de cada tarefa. `blockers`: lista vazia; `verdict`: `PASS`.
 - `author` e `reviewer`: pessoas distintas; `approval`: referência à autorização explícita
   para esta operação. Retirar o registro após uso. Não reaproveitar para outra operação.
+- Para `sync`, use `source: origin/develop` (ou `origin/main` para `main`). Revise
+  todo o intervalo entre `base` (ponta local) e `head` (ponta recém-buscada do
+  remoto), e use a árvore de `head`. Só é aceito avanço rápido para esse SHA
+  exato, com o mesmo aceite e a mesma restrição de ancestralidade do Roadmap.
+  Execute `git merge --ff-only <SHA-revisado>` na worktree limpa do destino.
 - Exclusão exige novo aceite com `data_checked: true`, ponta já contida no destino e
   inspeção **antes** de remover a worktree: `git status --short -uall --ignored`, serviços,
   decks, caches úteis e backups. O hook não intercepta a remoção do diretório.
@@ -108,25 +114,44 @@ vale para todas as worktrees do clone. Revise a origem dos dois scripts e o cami
 efetivo em cada worktree. Se existirem outros hooks, preserve-os antes de prosseguir.
 Use somente um commit de confiança, nunca o código não revisado de um PR.
 
-Instalação em outro clone, a partir da raiz da versão revisada, em Bash:
+Instalação em outro clone, na raiz do repositório, em Bash. Defina
+`REVIEWED_COMMIT` com o SHA completo e confiável aprovado na revisão:
 
 ```bash
-set -eu
+(
+set -euo pipefail
 git config --show-origin --get-all core.hooksPath || true
-git diff --exit-code HEAD -- .githooks tests/tooling
-python3 -B -m unittest discover -s tests/tooling -v
+[[ "${REVIEWED_COMMIT:?informe o SHA completo revisado}" =~ ^[0-9a-f]{40}$ ]]
+rev=$(git --no-replace-objects rev-parse --verify "$REVIEWED_COMMIT^{commit}")
+[[ "$rev" == "$REVIEWED_COMMIT" ]]
+snapshot=$(mktemp -d)
+trap 'rm -rf -- "$snapshot"' EXIT
+objects=$(git rev-parse --path-format=absolute --git-path objects)
+mkdir "$snapshot/tree"
+# Use a fresh Git directory so local archive attributes cannot omit tests.
+env -i PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+  git init --quiet --bare --template= "$snapshot/repo.git"
+env -i PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+  GIT_ATTR_NOSYSTEM=1 GIT_OBJECT_DIRECTORY="$objects" \
+  git --no-replace-objects --git-dir="$snapshot/repo.git" \
+  -c core.attributesFile=/dev/null archive --format=tar "$rev" |
+  env -i PATH="$PATH" tar -xf - -C "$snapshot/tree"
+mkdir "$snapshot/home"
+(cd "$snapshot/tree" && env -i PATH="$PATH" HOME="$snapshot/home" \
+  GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+  python3 -E -s -B -m unittest discover -s tests/tooling -v)
 common=$(git rev-parse --path-format=absolute --git-common-dir)
-rev=$(git rev-parse HEAD)
 dest="$common/shared-hooks-$rev"
 mkdir -m 700 "$dest"
 git config --local --get core.hooksPath >"$dest/previous-path" || true
 for hook in commit-msg reference-transaction; do
-  git show "$rev:.githooks/$hook" >"$dest/$hook"
-  cmp "$dest/$hook" ".githooks/$hook"
+  git --no-replace-objects show "$rev:.githooks/$hook" >"$dest/$hook"
+  cmp "$dest/$hook" "$snapshot/tree/.githooks/$hook"
   chmod 700 "$dest/$hook"
 done
 git config --local core.hooksPath "$dest"
 git config --show-origin --get core.hooksPath
+)
 ```
 
 Para reverter, confira o caminho salvo em `previous-path` e restaure o valor

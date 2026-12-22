@@ -148,6 +148,61 @@ class CompletionTests(unittest.TestCase):
         self.git('merge', '--no-ff', '-m', 'chore(merge): integrate example', 'feature/example')
         self.assertEqual(self.git('rev-parse', 'HEAD^2'), self.head)
 
+    def test_sync_requires_review_of_the_exact_origin_target(self):
+        tree = self.git('rev-parse', 'feature/example^{tree}')
+        merged = self.git('commit-tree', tree, '-p', self.base, '-p', self.head,
+                          '-m', 'chore(merge): integrate example')
+        remote = 'refs/remotes/origin/develop'
+        self.git('update-ref', remote, merged)
+        self.git('merge', '--ff-only', merged, allowed=False)
+        self.approve(action='sync', source='origin/develop', head=self.head)
+        self.git('merge', '--ff-only', merged, allowed=False)
+        self.approve(action='sync', source='origin/develop', head=merged, tree=tree)
+        self.git('update-ref', 'refs/heads/develop', self.head, allowed=False)
+        self.git('update-ref', '--stdin', allowed=False, stdin=(
+            f'update refs/heads/develop {merged} {self.base}\n'
+            f'update {remote} {self.head} {merged}\n'))
+        self.git('branch', ROADMAP, self.head)
+        self.git('merge', '--ff-only', merged, allowed=False)
+        self.git('update-ref', 'refs/remotes/origin/' + ROADMAP, self.base)
+        self.git('update-ref', 'refs/heads/' + ROADMAP, self.base)
+        grafts = self.root / '.git/info/grafts'
+        grafts.write_text('# Nonstandard ancestry metadata\n')
+        self.git('merge', '--ff-only', merged, allowed=False)
+        grafts.unlink()
+        self.git('merge', '--ff-only', merged)
+        self.assertEqual(self.git('rev-parse', 'develop'), merged)
+
+    def test_install_runs_tests_from_reviewed_commit_only(self):
+        docs = (HOOKS.parent / 'CONTRIBUTING.md').read_text(encoding='utf-8')
+        block = docs.split('Instalação em outro clone', 1)[1].split('```bash\n', 1)[1]
+        script = block.split('```', 1)[0]
+        self.git('switch', 'feature/example')
+        tests = self.root / 'tests/tooling'
+        tests.mkdir(parents=True)
+        (self.root / '.githooks').mkdir()
+        for hook in ('commit-msg', 'reference-transaction'):
+            (self.root / '.githooks' / hook).write_text('#!/bin/sh\nexit 0\n')
+        (tests / 'test_reviewed.py').write_text(
+            'import os\nimport unittest\nclass Reviewed(unittest.TestCase):\n'
+            '    def test_reviewed(self):\n'
+            '        self.assertFalse("GIT_CONFIG_COUNT" in os.environ)\n')
+        self.git('add', '.githooks', 'tests')
+        self.git('commit', '-m', 'test: add reviewed inputs')
+        (tests / 'test_untracked.py').write_text('raise AssertionError("untracked test ran")\n')
+        (self.root / '.git/info/attributes').write_text('tests/tooling/test_reviewed.py export-ignore\n')
+        env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+        env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
+                   GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='color.ui', GIT_CONFIG_VALUE_0='never',
+                   TAR_OPTIONS='--exclude=tests/tooling/test_reviewed.py',
+                   REVIEWED_COMMIT=self.git('rev-parse', 'HEAD'))
+        proc = subprocess.run(['bash', '-c', script], cwd=self.root, env=env,
+                              text=True, capture_output=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn('test_reviewed', proc.stderr)
+        installed = Path(self.git('config', 'core.hooksPath'))
+        self.assertTrue((installed / 'reference-transaction').is_file())
+
     def test_malformed_receipt_and_wrong_parent(self):
         self.record.write_text('null')
         self.git('update-ref', 'refs/heads/develop', self.head, allowed=False)

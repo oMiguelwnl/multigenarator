@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Local completion interlock. Only read Git state; never change a reference."""
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -19,21 +20,19 @@ def git(*args):
     return subprocess.check_output(['git', '--no-replace-objects', *args], text=True).strip()
 
 
-def tip(branch):
-    require(isinstance(branch, str), 'invalid branch')
-    ref = f'refs/heads/{branch}'
+def tip(ref):
     git('check-ref-format', ref)
     return git('show-ref', '--verify', '--hash', ref)
 
 
-def receipt(action):
+def receipt(*actions):
     path = Path(git('rev-parse', '--git-common-dir')) / 'completion.json'
     require(path.is_file() and not path.is_symlink(), 'missing local review: completion.json')
     with path.open(encoding='utf-8') as stream:
         raw = stream.read(65537)
     require(len(raw) <= 65536, 'oversized review')
     data = json.loads(raw)
-    require(isinstance(data, dict) and data.get('action') == action, 'wrong action')
+    require(isinstance(data, dict) and data.get('action') in actions, 'wrong action')
     require(data.get('verdict') == 'PASS' and data.get('blockers') == [], 'review not closed')
     for key in ('author', 'reviewer', 'approval', 'head', 'base', 'target', 'source', 'tree'):
         require(isinstance(data.get(key), str) and data[key].strip(), f'missing {key}')
@@ -49,10 +48,20 @@ def receipt(action):
     for task, status in tasks.items():
         require(task.strip() and status == 'PASS' and isinstance(evidence[task], str)
                 and evidence[task].strip(), 'unfinished task or missing evidence')
-    require(data['target'] in TARGETS and data['source'] != data['target'], 'invalid target')
-    require(tip(data['source']) == data['head'] and tip(data['target']) == data['base'],
+    target, source = data['target'], data['source']
+    require(target in TARGETS and source != target, 'invalid target')
+    if data['action'] == 'sync':
+        require(source == f'origin/{target}', 'sync must use the matching origin branch')
+        source_ref = f'refs/remotes/{source}'
+    else:
+        source_ref = f'refs/heads/{source}'
+    require(tip(source_ref) == data['head'] and tip(f'refs/heads/{target}') == data['base'],
             'stale source or target')
     require(git('rev-parse', '--is-shallow-repository') == 'false', 'full history required')
+    graft_paths = [git('rev-parse', '--git-path', 'info/grafts')]
+    if os.environ.get('GIT_GRAFT_FILE'):
+        graft_paths.append(os.environ['GIT_GRAFT_FILE'])
+    require(not any(os.path.lexists(path) for path in graft_paths), 'Git grafts not supported')
     return data
 
 
@@ -69,11 +78,14 @@ def check(branch, old, new):
 
     if branch not in TARGETS or old == new:
         return
-    data = receipt('merge')
+    data = receipt('merge', 'sync')
     require(branch == data['target'], 'wrong target')
     head, base = data['head'], data['base']
     require(old in (ZERO, base) and head != base, 'wrong base or empty change')
-    if new == head:
+    if data['action'] == 'sync':
+        require(old == base and new == head, 'sync must use the exact reviewed tips')
+        git('merge-base', '--is-ancestor', base, head)
+    elif new == head:
         git('merge-base', '--is-ancestor', base, head)
     else:
         require(git('show', '-s', '--format=%P', new).split() == [base, head],
@@ -91,13 +103,17 @@ def check(branch, old, new):
 if __name__ == '__main__' and sys.argv[1:] == ['prepared']:
     try:
         branches = []
+        other_refs = False
         for line in sys.stdin:
             before, after, refname = line.strip().split(' ', 2)
             if refname.startswith('refs/heads/'):
                 branches.append((refname.removeprefix('refs/heads/'), before, after))
+            elif refname.startswith('refs/'):
+                other_refs = True
         for branch, before, after in branches:
             if branch in TARGETS or after == ZERO:
-                require(len(branches) == 1, 'protected changes must be isolated')
+                require(len(branches) == 1 and not other_refs,
+                        'protected changes must be isolated')
             check(branch, before, after)
     except (ValueError, OSError, subprocess.CalledProcessError, RecursionError) as exc:
         sys.exit(f'completion: rejected: {exc}')
