@@ -165,7 +165,7 @@ v2.0 Phase 25 was verified on 2026-06-03. Latin MVP curation now has explicit so
 
 This document evolves at phase transitions and milestone boundaries.
 
-**After each phase transition** (via `/gsd-transition`):
+**After each phase transition:**
 
 1. Requirements invalidated? Move to Out of Scope with reason.
 2. Requirements validated? Move to Validated with phase reference.
@@ -173,7 +173,7 @@ This document evolves at phase transitions and milestone boundaries.
 4. Decisions to log? Add to Key Decisions.
 5. "What This Is" still accurate? Update if drifted.
 
-**After each milestone** (via `/gsd-complete-milestone`):
+**After each milestone:**
 
 1. Full review of all sections.
 2. Core Value check - still the right priority?

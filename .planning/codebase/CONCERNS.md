@@ -16,12 +16,6 @@
 - Impact: Custom word-list and frequency exports can fail after text generation because audio rows reference missing media files. Export commands then fail before `.apkg`, CSV, or TSV artifacts are produced.
 - Fix approach: Trace `_build_audio_adapter()` and `AudioSynthesisService.synthesize_prepared_asset()` under test settings to ensure the injected `AzureSpeechAdapter` is used and provider/format metadata matches the written file. Add a regression that asserts `AudioAssetModel.storage_path` exists immediately after generation for both word and sentence audio.
 
-**Workflow delegate template missing:**
-- Issue: The requested mapper contract file is absent, so mapper delegates cannot follow the documented `.planning/templates/delegates/mapper-concerns.md` entrypoint from disk.
-- Files: `.planning/templates/delegates/mapper-concerns.md`, `.agents/skills/gsdd-map-codebase/SKILL.md`, `.planning/codebase/CONCERNS.md`
-- Impact: Codebase mapping behavior depends on tool/global instructions rather than a committed repository template. Future runtimes may fail or produce inconsistent maps.
-- Fix approach: Commit mapper delegate templates under `.planning/templates/delegates/` or update `.agents/skills/gsdd-map-codebase/SKILL.md` to point at the canonical template location that exists in the repository.
-
 **Classical Latin contracts are split across domain and service modules:**
 - Issue: Base Latin contracts in `src/multilang/domain/latin.py` contain only request/metadata models, while source-pack morphology, grammar labels, review statuses, audio statuses, and export row contracts live in service modules.
 - Files: `src/multilang/domain/latin.py`, `src/multilang/services/latin_source_pack.py`, `src/multilang/services/latin_review.py`, `src/multilang/services/latin_audio.py`, `src/multilang/services/latin_export.py`
@@ -151,9 +145,9 @@
 - Priority: High
 
 **Secret/artifact scanning is not applied uniformly:**
-- What's not tested: Generated planning maps and all generated evidence artifacts are not uniformly scanned by a single reusable scanner before commit.
-- Files: `.planning/codebase/CONCERNS.md`, `.agents/skills/gsdd-map-codebase/SKILL.md`, `tests/integration/test_v20_final_milestone_evidence.py`, `src/multilang/security/redaction.py`
-- Risk: Future generated documents may include local paths, provider traces, or secret-looking values.
+- What's not tested: Planning records and generated evidence artifacts are not uniformly scanned by a single reusable scanner before commit.
+- Files: `.planning/codebase/CONCERNS.md`, `tests/integration/test_v20_final_milestone_evidence.py`, `src/multilang/security/redaction.py`
+- Risk: Future project documents may include local paths, provider traces, or secret-looking values.
 - Priority: Medium
 
 ---

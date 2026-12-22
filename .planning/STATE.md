@@ -1,5 +1,4 @@
 ---
-gsd_state_version: 1.0
 milestone: v3.0
 milestone_name: Korean Learning System
 status: planned
