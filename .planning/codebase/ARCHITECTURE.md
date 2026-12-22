@@ -12,7 +12,7 @@
 - Domain boundaries are Pydantic/dataclass contracts under `src/multilang/domain/`, with source-profile routing in `src/multilang/domain/source_profiles.py` and export row contracts in `src/multilang/domain/exporting.py`.
 - Modern frequency/word-list/highlight flows persist state in SQLAlchemy models from `src/multilang/db/models.py`; Latin MVP flow uses committed JSON assets in `data/latin_mvp/` and dedicated validators in `src/multilang/services/latin_*.py`.
 - External providers sit behind adapters (`src/multilang/services/provider_text_adapters.py`, `src/multilang/services/azure_speech_adapter.py`, `src/multilang/services/elevenlabs_speech_adapter.py`, `src/multilang/services/espeak_ng_speech_adapter.py`) and deterministic local/fallback adapters for tests.
-- GSDD workflow assets in `.agents/skills/gsdd-*/SKILL.md` define planning/execution/verification conventions; codebase changes should preserve artifact-driven lifecycle boundaries and scanner-readable evidence patterns.
+- Project planning records in `.planning/` define current scope and decisions; update them when project state changes and keep verification evidence reviewable.
 
 ## Layers
 
@@ -117,7 +117,7 @@
 - Modern runtime uses `JobStage` and `JobStatus` from `src/multilang/domain/jobs.py` to advance from ingest to generate text, synthesize audio, and export.
 - Provider response cache and telemetry use `ProviderResponseCacheModel` and `ProviderCallLogModel` in `src/multilang/db/models.py`, with prompt/response hashes rather than raw secret values.
 - Latin state is file-backed and asset-versioned under `data/latin_mvp/`; loaders validate every read, and export readiness is derived from the current source/curation/translation/audio assets.
-- Planning and lifecycle state lives in `.planning/` artifacts such as `.planning/PROJECT.md`, `.planning/ROADMAP.md`, `.planning/REQUIREMENTS.md`, and `.planning/STATE.md`; workflow skills under `.agents/skills/` require reading and updating those artifacts during GSDD phases.
+- Planning and project state live in `.planning/` records such as `.planning/PROJECT.md`, `.planning/ROADMAP.md`, `.planning/REQUIREMENTS.md`, and `.planning/STATE.md`; keep these records consistent with current project decisions.
 
 ## Key Abstractions
 
@@ -209,7 +209,7 @@
 
 **Templates and Field Order:** Template selection for modern modes goes through `src/multilang/services/card_template_loader.py` and source profiles; Latin embeds its dedicated genanki template in `src/multilang/services/latin_export.py`. Field tuple changes are architectural changes and require targeted export/template regression tests.
 
-**GSDD Workflow Boundaries:** `.agents/skills/gsdd-plan/SKILL.md`, `.agents/skills/gsdd-execute/SKILL.md`, `.agents/skills/gsdd-verify/SKILL.md`, and `.agents/skills/gsdd-map-codebase/SKILL.md` require lifecycle artifacts, phase plans, verifications, and codebase maps to remain disk-backed. Preserve `.planning/` as the source of project state and avoid relying on conversation-only context for implementation decisions.
+**Planning and Project State:** `.planning/` retains the roadmap, requirements, and project decisions. Keep these records versioned and update them when project scope or decisions change.
 
 ## Extension Points
 

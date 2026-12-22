@@ -5,7 +5,6 @@
 ## Mapping Scope
 
 - Quality mapping verified live Python source and tests under `src/multilang/` and `tests/`, plus project configuration in `pyproject.toml`.
-- `.planning/templates/delegates/mapper-quality.md` is referenced by the workflow but is not present on disk; this map follows the active GSDD mapper contract from `.agents/skills/gsdd-map-codebase/SKILL.md` and the live repository patterns.
 - `.env` is present and intentionally not read. Treat runtime settings as environment-backed through `src/multilang/settings.py`, never by reading secret files.
 
 ## Naming Patterns
