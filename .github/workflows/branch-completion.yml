@@ -1,0 +1,45 @@
+name: Branch completion
+
+on:
+  push:
+    branches: [feature/branch-completion]
+  pull_request:
+    branches: [main, develop]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  completion:
+    name: Branch completion
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # PR code is inspected as Git objects only. Never execute the PR head.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test local policy in disposable repositories
+        run: python3 -B -m unittest discover -s tests/tooling -v
+      - name: Reject unreleased Roadmap 4 ancestry
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || 'refs/remotes/origin/develop' }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$BASE_SHA" == refs/remotes/origin/develop || "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          if ! git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$HEAD_SHA"
+          fi
+          roadmap=refs/remotes/origin/feature/roadmap-4-0-native-architecture
+          common=$(git merge-base --all "$roadmap" "$HEAD_SHA")
+          for commit in $common; do
+            if ! git merge-base --is-ancestor "$commit" "$BASE_SHA"; then
+              echo 'Blocked: candidate shares unreleased Roadmap 4 history.' >&2
+              exit 1
+            fi
+          done

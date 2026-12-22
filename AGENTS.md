@@ -195,6 +195,8 @@ No project skills found. Add skills to any of: `.claude/skills/`, `.agents/skill
 
 ## Gitflow and worktrees
 
+- Before merge or deletion, enforce the completion checklist in CONTRIBUTING.md. Compare every originally required task with the reviewed evidence for the exact candidate and target. Missing, failed or stale review blocks the action. Do not self-approve. Check ignored data before removing a worktree. No indirect integration of the pending Roadmap 4.
+
 
 - Follow [the Gitflow + worktree workflow](docs/gitflow-worktrees.md) for branch creation, integration, releases and cleanup. Use native Git; the `git-flow` extension is not required.
 - `main` holds stable releases; `develop` is the integration branch. Start `feature/<slug>` and `fix/<slug>` from `develop`, `release/<version>` from `develop`, and `hotfix/<slug>` from `main`. Merge features/fixes into `develop`; merge releases/hotfixes into `main` and back into `develop`, tagging the resulting release commit on `main`.
