@@ -110,6 +110,10 @@ class Settings(BaseSettings):
     frequency_assets_dir: Path = Path("assets/frequency")
     frequency_list_version: str = "v1"
     highlight_de_candidates: Literal["single", "dual", "on_repair"] = "dual"
+    highlight_de_prompt: Literal["current", "previous", "compact"] = "current"
+    highlight_de_targeted_repair: bool = False
+    highlight_de_secondary: bool = True
+    highlight_de_previous_judge: bool = False
     audio_workers: int = Field(default=1, ge=1, le=2)
     overlap_audio: bool = False
     highlight_audio_workers: int = Field(default=1, ge=1, le=2)

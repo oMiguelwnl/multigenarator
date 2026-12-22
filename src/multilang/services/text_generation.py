@@ -711,6 +711,8 @@ class TextGenerationService:
             "definition_consistency", request, adapter=self._sentence_adapter,
             prompt_version=(
                 "definition-consistency-v1" if request.source_language in {"ko", "la"}
+                else "definition-consistency-v5/previous" if request.study_form and request.source_language == "de"
+                and getattr(self._sentence_adapter, "previous_study_judge", False)
                 else "definition-consistency-v5"
             ),
         )
@@ -752,6 +754,7 @@ class TextGenerationService:
             prompt_version += "/highlight-short-sentence-v1"
             if request.require_study_form:
                 prompt_version += "/de-surface-v6/" + getattr(self._sentence_adapter, "highlight_strategy", "single")
+                prompt_version += getattr(self._sentence_adapter, "study_cache_suffix", "")
         elif request.source_type == "word-list":
             prompt_version += "/word-list-short-sentence-v1"
         key = _cache_key_for_request("sentence", request, adapter=self._sentence_adapter, prompt_version=prompt_version)
