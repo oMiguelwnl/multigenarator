@@ -142,11 +142,20 @@ PR e o check `Conventional Commits`, sem force-push nem exclusão de branch.
 Não se exige aprovação de outra pessoa (repositório individual); discussões
 devem estar resolvidas e a base atualizada antes do merge.
 
-`Branch completion` testa a política na branch de publicação e verifica a
-ancestralidade em relação ao Roadmap 4. Nos PRs para `main` e `develop`, executa
-testes da base e inspeciona commits sem executar o código do candidato. Histórico
-ausente ou compartilhado fora da base bloqueia o job. Não envia `completion.json`,
-não substitui o aceite humano nem vira check obrigatório apenas por ser publicado.
+No push para `feature/branch-completion`, `Branch completion` testa os hooks do
+commit publicado e verifica a ancestralidade em relação ao Roadmap 4. Nos PRs
+para `main` e `develop`, o checkout do job aponta para a base e a ponta do PR é
+inspecionada como objetos Git. Os testes do PR não validam os hooks novos do
+candidato: no primeiro PR, a própria base ainda não contém esses testes.
+Registre separadamente os resultados no SHA exato do candidato.
+
+O YAML do workflow vem do merge do PR no evento `pull_request`, mesmo quando
+o checkout aponta para a base. Revise alterações ao workflow como parte do PR.
+Não trate o resultado como verificação independente do candidato; antes de
+torná-lo obrigatório com essa finalidade, use uma política controlada fora do
+diff do PR. O workflow não é obrigatório por padrão, não envia `completion.json`
+e não substitui o aceite humano. Histórico do Roadmap ausente ou compartilhado
+fora da base bloqueia a verificação de ancestralidade.
 
 
 ### Histórico anterior à adoção
