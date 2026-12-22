@@ -857,7 +857,21 @@ class LexicalGroundingService:
             record = next(iter(matches.values())) if len(matches) == 1 else None
         else:
             record = self._lookup_record(language=language, term=candidate.lemma_key)
-        if record is None:
+        conflict = False
+        corrected = False
+        if (record is not None and language is SupportedLanguage.DE
+                and getattr(candidate, "item_key", "").startswith("highlight-vocabulary-de-")
+                and record.definition_language == "de" and not record.definition_senses):
+            from multilang.services.german_study import GLOSS_FIXES
+
+            conflict = (candidate.display_form.lower() == "allem" and record.lemma == "alle"
+                        and record.part_of_speech == "adverb"
+                        and any("nicht mehr vorrätig" in gloss for gloss in record.definitions))
+            fixed = [GLOSS_FIXES.get((record.lemma, gloss), gloss) for gloss in record.definitions]
+            if fixed != record.definitions:
+                record = record.model_copy(update={"definitions": fixed})
+                corrected = True
+        if record is None or conflict:
             policy = policy_for_language(language, support_language=support_language)
             return LexicalCardCandidate(
                 submitted_form=candidate.display_form,
@@ -867,8 +881,9 @@ class LexicalGroundingService:
                 definition_language=policy.definition_language,
                 translation_target_language=policy.translation_target_language,
                 grounding_status=GroundingStatus.INSUFFICIENT,
-                warning_code="highlight_grounding_missing",
-                warning_detail="no authoritative lexical match for highlight candidate",
+                warning_code="highlight_sense_conflict" if conflict else "highlight_grounding_missing",
+                warning_detail=("German form and source sense require review" if conflict
+                                else "no authoritative lexical match for highlight candidate"),
                 provenance=LexicalProvenance(source="kindle_highlight"),
             )
         grounded = self._grounded_candidate(
@@ -880,6 +895,8 @@ class LexicalGroundingService:
             support_language=support_language,
             rate_limiter=rate_limiter,
         )
+        if corrected:
+            grounded.provenance.notes.append("de_gloss_correction=v1")
         if evidence is not None:
             grounded = grounded.model_copy(update={
                 "lemma_key": candidate.lemma_key, "spoken_form": evidence.reading,

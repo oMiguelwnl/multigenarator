@@ -1,0 +1,219 @@
+"""Editorial contrast probes, not an independent accuracy estimate."""
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from multilang.domain.jobs import SupportedLanguage
+from multilang.domain.text_quality import TextProvenance
+from multilang.services.lexical_grounding import LexicalGroundingService
+from multilang.services.lexical_lookup import LexicalRecord
+from multilang.services.text_generation import GeneratedSentence, GeneratedTranslation
+from multilang.services.text_validation import TextValidationService
+
+PAIRS = json.loads(Path(__file__).with_name("de_highlight_pairs.json").read_text(encoding="utf8"))
+
+
+def validate(word, definition, text, study=True):
+    checks = []
+    validator = TextValidationService(
+        language_identifier=SimpleNamespace(
+            detect=lambda *a, **kw: SimpleNamespace(reliable=False)
+        ),
+        morphological_analyzer=SimpleNamespace(
+            contains_target_lemma=lambda **kw: SimpleNamespace(reliable=False)
+        ),
+        require_definition_consistency=True,
+        definition_consistency_checker=lambda req: checks.append(req) or {"decision": "consistent"},
+    )
+    provenance = TextProvenance(source="fixture")
+    result = validator.validate(
+        sentence=GeneratedSentence(text=text, target_language="de", provenance=provenance),
+        translation=GeneratedTranslation(text=text, target_language="de", provenance=provenance),
+        display_form=word,
+        lemma=word,
+        require_translation=False,
+        require_study_form=study,
+        definition_language="de",
+        definitions_html=definition,
+        min_sentence_tokens=4,
+        max_sentence_tokens=14,
+    )
+    return [f.code.value for f in result.validation_flags], checks
+
+
+@pytest.mark.parametrize("word,definition,bad,good", PAIRS, ids=[r[0] for r in PAIRS])
+def test_contrasts_before_paid_check(word, definition, bad, good):
+    flags, checks = validate(word, definition, bad)
+    assert flags and not checks
+    flags, checks = validate(word, definition, good)
+    assert not flags and len(checks) == 1
+
+
+@pytest.mark.parametrize(
+    "word,definition,text",
+    [
+        ("aufzuzeichnen", "verb: aufnehmen", "Ich werde versuchen, die Musik aufzuzeichnen."),
+        ("aufzuzeichnen", "verb: aufnehmen", "Ich muss lernen, Gespräche aufzuzeichnen."),
+        ("aufzuzeichnen", "verb: aufnehmen", "Ich werde morgen beginnen die Musik aufzuzeichnen."),
+        ("daran", "adverb: sich erinnern", "Ich dachte daran, die Tür zu schließen."),
+        ("neben", "preposition: räumlich", "Neben dem Haus steht ein Baum."),
+        ("das", "article: bestimmter Artikel", "Heute ist das Wetter besonders schön."),
+        ("Tode", "noun: Tod", "Die Geschichte erzählt vom Tode des Königs."),
+        (
+            "kariertes",
+            "adjective: mit Karos",
+            "Das besonders schön karierte Kleid ersetzt mein kariertes Hemd.",
+        ),
+    ],
+)
+def test_other_constructions_still_reach_judge(word, definition, text):
+    assert validate(word, definition, text)[1]
+
+
+def test_non_study_profile_unchanged():
+    assert validate("das", "article: bestimmter Artikel", "Das ist mein neues Fahrrad.", False)[1]
+
+
+def test_wrong_sense_is_blocked_at_ingest():
+    record = LexicalRecord(
+        term="allem",
+        display_form="allem",
+        lemma="alle",
+        part_of_speech="adverb",
+        definition_language="de",
+        definitions=["leer, nicht mehr vorrätig"],
+        ipa="[a]",
+    )
+    service = LexicalGroundingService(SimpleNamespace(lookup=lambda **kw: record))
+    result = service.ground_highlight_candidate(
+        language=SupportedLanguage.DE,
+        candidate=SimpleNamespace(
+            item_key="highlight-vocabulary-de-123", display_form="allem", lemma_key="allem"
+        ),
+    )
+    assert result.warning_code == "highlight_sense_conflict"
+    assert not result.definitions_html
+
+
+@pytest.mark.parametrize(
+    ("form", "lemma", "old", "new"),
+    [
+        ("versetzen", "versetzen", "vor einer Stelle zu einer anderen bewegen", "von einer Stelle"),
+        (
+            "ausstreckend",
+            "ausstrecken",
+            "einen Körperteil möglichst gerade von Körper wegbewegen",
+            "vom Körper",
+        ),
+    ],
+)
+def test_lexical_fixes_are_local_and_attributed(form, lemma, old, new):
+    record = LexicalRecord(
+        term=form,
+        display_form=form,
+        lemma=lemma,
+        part_of_speech="verb",
+        definition_language="de",
+        definitions=[old],
+        ipa="[a]",
+    )
+    service = LexicalGroundingService(SimpleNamespace(lookup=lambda **kw: record))
+    result = service.ground_highlight_candidate(
+        language=SupportedLanguage.DE,
+        candidate=SimpleNamespace(
+            item_key="highlight-vocabulary-de-123", display_form=form, lemma_key=form
+        ),
+    )
+    assert record.definitions == [old]
+    assert new in result.definitions_html
+    assert "de_gloss_correction=v1" in result.provenance.notes
+
+
+def test_prefers_correct_agreement_before_charging_for_review():
+    from multilang.services.provider_text_adapters import LiteLLMSentenceAdapter
+    from multilang.services.text_generation import SentenceGenerationRequest, SentenceRepairContext
+    from multilang.settings import Settings
+
+    calls = []
+
+    def complete(**kw):
+        calls.append(kw)
+        data = dict(
+            sentence="Der altmodischer Hut sieht gut aus.",
+            alternative="Ein altmodischer Hut liegt im Schrank.",
+        )
+        return {"choices": [{"message": {"content": json.dumps(data)}}]}
+
+    adapter = LiteLLMSentenceAdapter(
+        Settings(
+            _env_file=None,
+            highlight_de_candidates="dual",
+            text_generation_model="openrouter/google/gemini-2.5-flash-lite",
+        ),
+        completion_func=complete,
+    )
+    request = SentenceGenerationRequest(
+        target_language="de",
+        translation_target_language="de",
+        source_type="kindle-highlights",
+        require_study_form=True,
+        display_form="altmodischer",
+        lemma="altmodisch",
+        definitions_html="adjective: aus der Mode",
+        repair_context=SentenceRepairContext(
+            rejected_sentence="Ein alter Hut.", rejection_codes=("missing_target_lemma",)
+        ),
+    )
+    result = adapter.generate_sentence(request)
+    assert result.sentence.startswith("Ein altmodischer") and result.provenance["used_alternative"]
+    prompt = calls[0]["messages"][1]["content"]
+    assert "männlichen Nomen" in prompt and "Einbettung" in prompt
+
+
+@pytest.mark.parametrize(
+    ("word", "gloss", "text"),
+    [
+        ("aufzuzeichnen", "verb: aufnehmen", "Ich werde morgen probieren die Musik aufzuzeichnen."),
+        ("aufzuzeichnen", "verb: aufnehmen", "Ich werde gebeten den Vortrag aufzuzeichnen."),
+        ("aufzuzeichnen", "verb: aufnehmen", "Er wird aufgefordert die Szene aufzuzeichnen."),
+        ("Tode", "noun: Ende des Lebens", "Die Zahl der Tode stieg deutlich an."),
+        ("das", "article: bestimmtes Nomen", "Das ist mein Haus und das ist dein Haus."),
+    ],
+)
+def test_no_naive_rejection_of_ambiguous_structure(word, gloss, text):
+    if word == "das":
+        assert validate(word, gloss, text)[0] == ["missing_target_lemma"]
+    else:
+        assert validate(word, gloss, text)[1]
+
+
+@pytest.mark.parametrize(
+    ("word", "definition", "expected"),
+    [
+        ("daran", "adverb: unmittelbare Berührung", "Kontakt"),
+        ("daran", "adverb: Bezug auf einen Gedanken", ""),
+        ("treten", "verb: mit der Fußsohle berühren", "Fläche"),
+        ("treten", "verb: den Ball schießen", ""),
+        ("welcher", "pronoun: Indefinitpronomen für unzählbare Dinge", "Frage"),
+        ("Maße", "noun: Einheit, in der etwas gemessen wird", "Maßeinheiten"),
+        ("Maße", "noun: Abmessungen", ""),
+    ],
+)
+def test_guidance_is_bound_to_the_lexical_sense(word, definition, expected):
+    from multilang.services.german_study import construction_hint
+
+    hint = construction_hint(word, word, definition)
+    assert expected in hint if expected else not hint
+
+
+@pytest.mark.parametrize(("word", "definition", "text"), [
+    ("aufzuzeichnen", "verb: aufnehmen", "Wir müssen die wichtigsten Punkte aufzuzeichnen."),
+    ("aufzuzeichnen", "verb: aufnehmen", "Wir können die schönen Ölgemälde aufzuzeichnen."),
+    ("neben", "preposition: zusätzlich zu", "Neben dem roten Auto steht ein Fahrrad."),
+])
+def test_inflected_context_stops_before_provider(word, definition, text):
+    flags, checks = validate(word, definition, text)
+    assert flags and not checks
