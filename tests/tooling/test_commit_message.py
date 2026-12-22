@@ -16,7 +16,7 @@ class CommitMessageTests(unittest.TestCase):
             root = Path(tmp)
             def git(*args, cwd=root):
                 return subprocess.run(['git', *args], cwd=cwd, capture_output=True, text=True)
-            self.assertEqual(git('init', '-b', 'main').returncode, 0)
+            self.assertEqual(git('init', '-b', 'feature/messages').returncode, 0)
             git('config', 'user.name', 'Test')
             git('config', 'user.email', 'test@example.invalid')
             git('config', 'commit.gpgsign', 'false')

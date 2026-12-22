@@ -47,3 +47,4 @@
 | 044 | Adicionar romaji ao modo japonês de frequência | 2026-08-04 | passed | [044-romaji-frequencia-japones](./044-romaji-frequencia-japones/) |
 | 055 | Promover o layout Q054 aprovado para o template normal de produção | 2026-08-18 | passed | [055-promote-q054-normal-template](./055-promote-q054-normal-template/) |
 | 056 | Remove PStack integration | 2026-12-16 | passed | [056-remove-pstack-integration](./056-remove-pstack-integration/) |
+| 057 | Proteção local para integração e exclusão | 2026-12-21 | human_needed | [057-branch-completion](./057-branch-completion/) |

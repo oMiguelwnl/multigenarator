@@ -21,6 +21,13 @@ Use nomes curtos em minúsculas, com hífens. Uma tarefa corresponde a uma branc
 e um worktree. Worktrees compartilham objetos, referências e configuração Git,
 mas têm arquivos e índice próprios. Uma branch só pode estar ativa em um deles.
 
+Publique apenas a referência autorizada e os commits revisados. Não versione o
+diretório da worktree, hooks instalados, ambientes, relatórios privados ou stashes.
+Em outro clone, após `git fetch origin`, recrie o checkout com `git worktree add
+--track -b feature/branch-completion .worktrees/feature-branch-completion
+origin/feature/branch-completion` se essa branch local ainda não existir. Reinstale
+os dois hooks conforme [CONTRIBUTING.md](../CONTRIBUTING.md#validação-local-em-todos-os-worktrees).
+
 ## Base e estado da organização
 
 Organização local criada em 2026-10-23 por solicitação do usuário:
@@ -67,15 +74,19 @@ git worktree list
 ```
 
 Os exemplos seguintes pressupõem que a migração já criou `main` e `develop`.
-Se houver remoto, atualize as referências com `git fetch --prune origin` e
-sincronize a base no worktree que a possui, com `git merge --ff-only
-origin/develop`. Se houver divergência, revise-a antes de continuar.
+Se houver remoto, atualize as referências com `git fetch origin`. Para iniciar
+uma tarefa sem mover `develop` local, use a ponta revisada de `origin/develop`
+como base no comando abaixo. Para sincronizar a branch permanente local após
+um PR, use o aceite `sync` descrito em [CONTRIBUTING.md](../CONTRIBUTING.md) e
+avance até o SHA exato revisado. Se houver divergência, não force o avanço.
 
 Crie o diretório a partir da raiz do checkout principal:
 
 ```bash
 mkdir -p .worktrees
-git worktree add -b feature/minha-tarefa .worktrees/feature-minha-tarefa develop
+# Confira base_sha antes de criar a worktree; sem remoto, use develop na resolução.
+base_sha=$(git rev-parse --verify origin/develop)
+git worktree add -b feature/minha-tarefa .worktrees/feature-minha-tarefa "$base_sha"
 cd .worktrees/feature-minha-tarefa
 uv sync --locked --extra dev
 ```

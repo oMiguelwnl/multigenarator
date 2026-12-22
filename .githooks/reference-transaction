@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Local completion interlock. Only read Git state; never change a reference."""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROADMAP = 'feature/roadmap-4-0-native-architecture'
+TARGETS = {'main', 'develop'}
+ZERO = '0' * 40
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def git(*args):
+    return subprocess.check_output(['git', '--no-replace-objects', *args], text=True).strip()
+
+
+def tip(ref):
+    git('check-ref-format', ref)
+    return git('show-ref', '--verify', '--hash', ref)
+
+
+def receipt(*actions):
+    path = Path(git('rev-parse', '--git-common-dir')) / 'completion.json'
+    require(path.is_file() and not path.is_symlink(), 'missing local review: completion.json')
+    with path.open(encoding='utf-8') as stream:
+        raw = stream.read(65537)
+    require(len(raw) <= 65536, 'oversized review')
+    data = json.loads(raw)
+    require(isinstance(data, dict) and data.get('action') in actions, 'wrong action')
+    require(data.get('verdict') == 'PASS' and data.get('blockers') == [], 'review not closed')
+    for key in ('author', 'reviewer', 'approval', 'head', 'base', 'target', 'source', 'tree'):
+        require(isinstance(data.get(key), str) and data[key].strip(), f'missing {key}')
+    require(data['author'].strip().casefold() != data['reviewer'].strip().casefold(),
+            'independent review required')
+    tasks, evidence = data.get('tasks'), data.get('evidence')
+    required = data.get('required')
+    require(isinstance(tasks, dict) and tasks and isinstance(evidence, dict)
+            and tasks.keys() == evidence.keys(), 'missing tasks or unmatched evidence')
+    require(isinstance(required, list) and len(required) == len(tasks)
+            and all(isinstance(key, str) for key in required)
+            and set(required) == tasks.keys(), 'incomplete required task list')
+    for task, status in tasks.items():
+        require(task.strip() and status == 'PASS' and isinstance(evidence[task], str)
+                and evidence[task].strip(), 'unfinished task or missing evidence')
+    target, source = data['target'], data['source']
+    require(target in TARGETS and source != target, 'invalid target')
+    if data['action'] == 'sync':
+        require(source == f'origin/{target}', 'sync must use the matching origin branch')
+        source_ref = f'refs/remotes/{source}'
+    else:
+        source_ref = f'refs/heads/{source}'
+    require(tip(source_ref) == data['head'] and tip(f'refs/heads/{target}') == data['base'],
+            'stale source or target')
+    require(git('rev-parse', '--is-shallow-repository') == 'false', 'full history required')
+    graft_paths = [git('rev-parse', '--git-path', 'info/grafts')]
+    if os.environ.get('GIT_GRAFT_FILE'):
+        graft_paths.append(os.environ['GIT_GRAFT_FILE'])
+    require(not any(os.path.lexists(path) for path in graft_paths), 'Git grafts not supported')
+    return data
+
+
+def check(branch, old, new):
+    if new == ZERO:
+        require(branch not in TARGETS | {'Monarch', ROADMAP} and not branch.startswith('safety/'),
+                'protected branch')
+        data = receipt('delete')
+        require(data['source'] == branch and data.get('data_checked') is True,
+                'deletion requires a separate local data review')
+        git('merge-base', '--is-ancestor', data['head'], data['base'])
+        require(git('rev-parse', data['base'] + '^{tree}') == data['tree'], 'wrong target tree')
+        return
+
+    if branch not in TARGETS or old == new:
+        return
+    data = receipt('merge', 'sync')
+    require(branch == data['target'], 'wrong target')
+    head, base = data['head'], data['base']
+    require(old in (ZERO, base) and head != base, 'wrong base or empty change')
+    if data['action'] == 'sync':
+        require(old == base and new == head, 'sync must use the exact reviewed tips')
+        git('merge-base', '--is-ancestor', base, head)
+    elif new == head:
+        git('merge-base', '--is-ancestor', base, head)
+    else:
+        require(git('show', '-s', '--format=%P', new).split() == [base, head],
+                'expected reviewed parents')
+    require(git('rev-parse', new + '^{tree}') == data['tree'], 'unreviewed integration tree')
+    for ref in ('refs/heads/' + ROADMAP, 'refs/remotes/origin/' + ROADMAP):
+        roadmap = git('for-each-ref', '--format=%(objectname)', ref)
+        if roadmap:
+            common = git('merge-base', '--all', roadmap, head).splitlines()
+            for commit in common:
+                require(not git('rev-list', '-1', commit, '--not', base),
+                        'unreleased Roadmap 4 history')
+
+
+if __name__ == '__main__' and sys.argv[1:] == ['prepared']:
+    try:
+        branches = []
+        other_refs = False
+        for line in sys.stdin:
+            before, after, refname = line.strip().split(' ', 2)
+            if refname.startswith('refs/heads/'):
+                branches.append((refname.removeprefix('refs/heads/'), before, after))
+            elif refname.startswith('refs/'):
+                other_refs = True
+        for branch, before, after in branches:
+            if branch in TARGETS or after == ZERO:
+                require(len(branches) == 1 and not other_refs,
+                        'protected changes must be isolated')
+            check(branch, before, after)
+    except (ValueError, OSError, subprocess.CalledProcessError, RecursionError) as exc:
+        sys.exit(f'completion: rejected: {exc}')
