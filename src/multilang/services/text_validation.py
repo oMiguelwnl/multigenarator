@@ -10,7 +10,11 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from multilang.domain.definitions import DefinitionConsistencyRequest, DefinitionConsistencyVerdict
+from multilang.domain.definitions import (
+    AssessedVerdict,
+    DefinitionConsistencyRequest,
+    DefinitionConsistencyVerdict,
+)
 from multilang.domain.highlights import highlight_target_pattern
 from multilang.domain.korean import (
     KOREAN_LANGUAGE_CODE,
@@ -310,6 +314,7 @@ class TextValidationService:
 
         if not flags and self.require_definition_consistency and context.target_language not in {"ko", "la"}:
             decision = None
+            verdict = None
             try:
                 if self.definition_consistency_checker is not None:
                     request = DefinitionConsistencyRequest(
@@ -322,7 +327,8 @@ class TextValidationService:
                         ("job_id", job_id), ("item_key", item_key), ("rate_limiter", rate_limiter),
                     ) if value is not None}
                     verdict = self.definition_consistency_checker(request, **call_context)
-                    decision = DefinitionConsistencyVerdict.model_validate(verdict).decision
+                    verdict = DefinitionConsistencyVerdict.model_validate(verdict)
+                    decision = verdict.decision
             except Exception:
                 decision = None
             if decision is None:
@@ -335,6 +341,15 @@ class TextValidationService:
                     code=ValidationFlagCode.DEFINITION_UNCERTAIN,
                     detail="German example needs sense or grammar review",
                 ))
+            elif decision == "mismatch" and isinstance(verdict, AssessedVerdict):
+                assessment = verdict.assessment
+                for outcome, code, detail in (
+                    (assessment.grammar, ValidationFlagCode.GRAMMAR_MISMATCH, "example grammar mismatch"),
+                    (assessment.part_of_speech, ValidationFlagCode.PART_OF_SPEECH_MISMATCH, "wrong part of speech"),
+                    (assessment.sense, ValidationFlagCode.DEFINITION_MISMATCH, "definition/example sense mismatch"),
+                ):
+                    if outcome == "mismatch":
+                        flags.append(ValidationFlag(code=code, detail=detail))
             elif decision != "consistent":
                 flags.append(ValidationFlag(
                     code=ValidationFlagCode.DEFINITION_MISMATCH,

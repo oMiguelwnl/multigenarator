@@ -14,6 +14,7 @@ def main():
                  updatedAt="2026-12-16T10:00:00Z", language="de", supportLanguage="de",
                  kind="highlights", highlightInput="vocabulary", canDownload=True)]
     submissions = []
+    repairs = []
 
     def route(request):
         path = urlsplit(request.request.url).path
@@ -23,15 +24,20 @@ def main():
             if request.request.method == "POST":
                 payload = request.request.post_data_json
                 submissions.append(payload)
-                progress = dict(total=1, processed=1, accepted=1, review=0, audio=None, pairs=0,
+                progress = dict(total=3, processed=3, accepted=2, review=1, audio=4, pairs=2,
+                                alternativesAccepted=1, audioReduced=True,
                                 startedAt="2026-12-16T10:00:00Z", requests=4, priced=3, cost=0.013,
                                 cache=0, hits=0, ram=None, tokens=23, repairs=0, blocked=0,
-                                syntheses=0, failedAudio=0, textSeconds=2, exported=None, imported=1,
+                                syntheses=5, failedAudio=0, textSeconds=2, exported=None, imported=3,
                                 duplicates=0, excluded=0, perCard=2, reusedAudio=0)
-                jobs.append(dict(jobs[0], id=payload["id"], status="running", canDownload=False,
-                                 progress=progress, name="Teste", stage="Texto", message="Teste"))
+                jobs.append(dict(jobs[0], id=payload["id"], status="review", canDownload=False,
+                                 progress=progress, name="Teste", stage="Revisão", message="1 texto precisa de revisão."))
                 return request.fulfill(json=jobs[-1], status=202)
             return request.fulfill(json=jobs)
+        if path == f"/studio-api/productions/{jobs[-1]['id']}/repair":
+            repairs.append(request.request.post_data_json)
+            jobs[-1].update(status="running", stage="Correção", message="Corrigindo itens pendentes.")
+            return request.fulfill(json=jobs[-1], status=202)
         if path == "/studio-api/sources/preview":
             return request.fulfill(json=dict(candidate_count=1, highlight_count=1, duplicates=0,
                                              ignored=0, excerpts=[], items=["Haus"], lexical_ready=1,
@@ -68,8 +74,15 @@ def main():
         assert len(submissions) == 1
         assert submissions[0]["updateFrom"] == "old"
         assert submissions[0]["execution"] == dict(audioWorkers=2, overlapAudio=True, sentenceStrategy="on_repair")
+        expect(page.get_by_text("Revisão pendente", exact=True)).to_be_visible()
+        expect(page.get_by_text("Textos aprovados com a segunda frase · 1")).to_be_visible()
+        expect(page.get_by_text("A síntese passou a uma gravação por vez.", exact=False)).to_be_visible()
+        page.get_by_role("button", name="Corrigir textos pendentes").click()
+        expect(page.get_by_text("Corrigindo itens pendentes.")).to_be_visible()
+        assert len(repairs) == 1 and repairs[0]["id"]
+        assert len(submissions) == 1
         browser.close()
-        print("Offline execution controls, saved draft, update and partial cost passed")
+        print("Offline execution controls, draft, update, cost, metrics and review recovery passed")
 
 
 if __name__ == "__main__":

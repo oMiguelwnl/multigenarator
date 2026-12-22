@@ -248,8 +248,13 @@ function App() {
 
       {screen === 'result' && <><button className="back-link" onClick={() => go('productions')}><Icon name="back" size={17}/>Produções</button>
         <div className="page-heading"><h1>{activeJob?.name ?? 'Resultado e revisão'}</h1></div>
-        {activeJob ? <><section className="panel panel-heading" aria-live="polite"><div><h2>{statusLabels[activeJob.status]}</h2><p>{activeJob.message}</p></div>{activeJob.status === 'failed' && activeJob.jobId && <button className="button secondary" disabled={busy} onClick={() => repair()}>Corrigir e reprocessar</button>}</section>
-        {activeJob.status === 'failed' && activeJob.jobId && ['highlights', 'frequency', 'word-list'].includes(activeJob.kind) &&
+        {activeJob ? <><section className="panel panel-heading" aria-live="polite"><div><h2>{statusLabels[activeJob.status]}</h2><p>{activeJob.message}</p></div>
+          {(activeJob.status === 'failed' || activeJob.status === 'review') && activeJob.jobId &&
+            <button className="button secondary" disabled={busy} onClick={() => repair()}>
+              {activeJob.status === 'review' ? 'Corrigir textos pendentes' : 'Corrigir e reprocessar'}
+            </button>}
+        </section>
+        {(activeJob.status === 'failed' || activeJob.status === 'review') && activeJob.jobId && ['highlights', 'frequency', 'word-list'].includes(activeJob.kind) &&
           <details className="run-summary"><summary>Retomar por etapa</summary>
             <p>Recupere as gravações ausentes ou repita a exportação sem gerar novos textos.</p>
             <button className="button secondary" disabled={busy} onClick={() => repair('audio')}>Recuperar áudio e exportar</button>

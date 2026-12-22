@@ -55,10 +55,16 @@ class ExampleAssessment(DefinitionModel):
 
     def verdict(self) -> "DefinitionConsistencyVerdict":
         decisions = self.model_dump().values()
-        return DefinitionConsistencyVerdict(decision=(
+        return AssessedVerdict(assessment=self, decision=(
             "mismatch" if "mismatch" in decisions else "uncertain" if "uncertain" in decisions else "consistent"
         ))
 
 
 class DefinitionConsistencyVerdict(DefinitionModel):
     decision: Literal["consistent", "mismatch", "uncertain"]
+
+
+class AssessedVerdict(DefinitionConsistencyVerdict):
+    """Internal result. Keep the one-field provider contract strict."""
+
+    assessment: ExampleAssessment

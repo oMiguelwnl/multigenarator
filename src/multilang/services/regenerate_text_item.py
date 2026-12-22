@@ -9,7 +9,10 @@ from multilang.domain.text_quality import (
     TextGenerationStatus,
     TextQualityRecord,
 )
-from multilang.services.generate_text_items import GenerateTextItemsService
+from multilang.services.generate_text_items import (
+    GenerateTextItemsService,
+    select_validated_example,
+)
 from multilang.services.korean_frequency_ordering import require_candidate_frequency_ordering
 from multilang.services.korean_text_generation import (
     KoreanTextGenerationSelector,
@@ -92,8 +95,8 @@ class RegenerateTextItemService:
                 if callable(regenerate)
                 else self.text_generation_service.generate_bundle(candidate=candidate, deck_language=deck_language)
             )
-            validation = self._validate_bundle(
-                bundle=generated_bundle,
+            generated_bundle, validation = select_validated_example(
+                self._validate_bundle, bundle=generated_bundle,
                 candidate=candidate,
                 seen_sentences=seen_sentences,
                 source_type=source_type,
@@ -117,8 +120,8 @@ class RegenerateTextItemService:
                     if callable(repair)
                     else self.text_generation_service.generate_bundle(candidate=candidate, deck_language=deck_language)
                 )
-                validation = self._validate_bundle(
-                    bundle=generated_bundle,
+                generated_bundle, validation = select_validated_example(
+                    self._validate_bundle, bundle=generated_bundle,
                     candidate=candidate,
                     seen_sentences=seen_sentences,
                     source_type=source_type,

@@ -195,6 +195,55 @@ def test_catalog_routes_parse_with_the_registered_cli(tmp_path):
             assert result["canDownload"], (language, kind, result)
 
 
+@pytest.mark.parametrize("action", ["repair", "partial"])
+def test_final_review_counts_pause_export_and_preserve_job_on_restart(tmp_path, action):
+    job = str(uuid4())
+    calls = []
+
+    def run(args, observe):
+        calls.append(args)
+        if args[0] == "generate":
+            observe(f"job_id={job}")
+            observe("text_processed_items=100")
+            observe("accepted_text_items=81")
+            observe("review_required_text_items=19")
+            observe('studio_metrics={"alternativesAccepted":4,"audioReduced":true,"audio":162}')
+            observe("failed_audio_items=0")
+        elif args[0] == "repair-text":
+            observe("text_processed_items=19")
+            observe("accepted_text_items=19")
+            observe("review_required_text_items=0")
+        elif args[0] == "export":
+            dest = Path(args[args.index("--output-dir") + 1]) / f"{job}.apkg"
+            dest.write_bytes(b"fixture")
+            observe(f"artifact_path={dest}")
+            observe("card_count=81" if action == "partial" else "card_count=100")
+            if action == "partial":
+                observe("export_status=partial")
+
+    endpoint = "/studio-api/productions"
+    payload = dict(id=str(uuid4()), name="DE", language="de", kind="highlights",
+                   sourceExtension="txt", sourceText="Haus", highlightInput="vocabulary")
+    service, client = setup_service(tmp_path, run)
+    assert client.post(endpoint, json=payload).status_code == 202
+    service.close()
+    row = service.get(UUID(payload["id"]))
+    assert row.status == "review" and not row.canDownload
+    assert row.progress.review == 19 and "19" in row.message and len(calls) == 1
+    assert row.progress.alternativesAccepted == 4 and row.progress.audioReduced
+    service, client = setup_service(tmp_path, run)
+    attempt = dict(id=str(uuid4()), action=action)
+    assert client.post(f"{endpoint}/{row.id}/repair", json=attempt).status_code == 202
+    service.close()
+    assert service.get(row.id).canDownload
+    assert all(job in args for args in calls[1:])
+    if action == "repair":
+        assert [args[0] for args in calls[1:]] == ["repair-text", "synthesize-audio", "export"]
+        assert "--missing-only" in calls[2]
+    else:
+        assert len(calls) == 2 and "--allow-partial" in calls[-1]
+
+
 @pytest.mark.parametrize("throttled", [True, False])
 def test_highlight_audio_recovery_is_bounded_and_only_for_throttling(tmp_path, throttled):
     calls = []

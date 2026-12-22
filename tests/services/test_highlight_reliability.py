@@ -29,6 +29,25 @@ def adapter(payload, calls, strategy="dual"):
     ), completion_func=complete)
 
 
+def test_cached_structured_mismatch_retains_grammar_and_part_of_speech():
+    from multilang.services.text_generation import TextGenerationService
+
+    calls, entries = [], {}
+    provider = adapter(dict(sense="consistent", grammar="mismatch", part_of_speech="mismatch"), calls)
+    cache = SimpleNamespace(get=entries.get, put=lambda key, value, **kw: entries.update({
+        key: SimpleNamespace(response=json.loads(json.dumps(value))),
+    }))
+    service = TextGenerationService(sentence_adapter=provider, translation_adapter=None, provider_cache=cache)
+    request = DefinitionConsistencyRequest(
+        source_language="fr", definition_language="fr", display_form="marche", lemma="marche",
+        definition="Nom. Déplacement à pied.", sentence="Elle marche dans le parc.",
+    )
+    live = service.review_definition(request)
+    cached = service.review_definition(request)
+    assert len(calls) == 1
+    assert live == cached and cached.assessment.grammar == cached.assessment.part_of_speech == "mismatch"
+
+
 def test_invalid_verdict_releases_probe():
     circuit = ProviderCircuitBreaker(failure_threshold=1, cooldown_seconds=1)
     context = ProviderRetryContext(provider="offline", operation="definition_consistency")

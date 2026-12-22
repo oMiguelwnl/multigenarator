@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from copy import copy
 from dataclasses import dataclass
 from hashlib import sha256
+from threading import Lock
 from types import SimpleNamespace
 from typing import Any
 
@@ -68,7 +69,7 @@ class GenerateAudioItemsService:
             yield None
             return
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            window = _AudioWindow(self, pool, language)
+            window = _AudioWindow(self, pool, language, workers)
             # Never publish pending files after rollback or loss of the text lease.
             yield window
             window.finish()
@@ -237,11 +238,14 @@ PAIR_SOURCES = frozenset({"word-list", "frequency", "kindle-highlights"})
 class _AudioWindow:
     """At most one pair in flight. Only the calling thread touches repositories."""
 
-    def __init__(self, owner: GenerateAudioItemsService, pool: ThreadPoolExecutor, language: SupportedLanguage):
+    def __init__(self, owner: GenerateAudioItemsService, pool: ThreadPoolExecutor, language: SupportedLanguage,
+                 workers: int):
         self.language = language
         self.owner = owner
         self.pool = pool
+        self.workers = workers
         self.pending = []
+        self._serial = None
         self.completed: set[str] = set()
         self.result = GenerateAudioItemsResult()
 
@@ -273,8 +277,14 @@ class _AudioWindow:
             if cached is None:
                 worker = copy(self.owner.audio_synthesis_service)
                 worker.provider_call_logger = SimpleNamespace(insert=logs.append)
-                future = self.pool.submit(worker.synthesize_prepared_asset, asset)
+                future = self.pool.submit(self._synthesize, worker, asset)
             self.pending.append((cached, future, logs))
+
+    def _synthesize(self, worker, asset):
+        if self._serial is None:
+            return worker.synthesize_prepared_asset(asset)
+        with self._serial:
+            return worker.synthesize_prepared_asset(asset)
 
     def collect(self):
         pending, self.pending = self.pending, []
@@ -285,6 +295,15 @@ class _AudioWindow:
             if logger is not None:
                 for log in logs:
                     logger.insert(log)
+        # A recovered SDK retry also signals saturation. Only change subsequent pairs,
+        # after both workers have finished, and leave retry budgets to the adapter.
+        if self.workers > 1 and self._serial is None and (
+            any(asset.retryable_throttle for asset, _ in pair)
+            or any(getattr(log, "error_code", None) == "rate_limited" for _, _, logs in pending for log in logs)
+        ):
+            self._serial = Lock()
+            if metrics is not None:
+                metrics.audioReduced = True
         return pair
 
     def finish(self):

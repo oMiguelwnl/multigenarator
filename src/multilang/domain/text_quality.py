@@ -40,6 +40,8 @@ class ValidationFlagCode(str, Enum):
     DUPLICATE_SENTENCE = "duplicate_sentence"
     TRANSLATION_MISMATCH = "translation_mismatch"
     DEFINITION_MISMATCH = "definition_mismatch"
+    GRAMMAR_MISMATCH = "grammar_mismatch"
+    PART_OF_SPEECH_MISMATCH = "part_of_speech_mismatch"
     DEFINITION_UNCERTAIN = "definition_uncertain"
     DEFINITION_CHECK_UNAVAILABLE = "definition_check_unavailable"
     LANGUAGE_MISMATCH = "language_mismatch"

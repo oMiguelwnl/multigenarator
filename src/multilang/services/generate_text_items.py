@@ -602,9 +602,16 @@ class GenerateTextItemsService:
             korean_selection = None
             saved = (
                 self._get_existing_text_record(job_id, item_key)
-                if repair_only and source_type == "kindle-highlights" and deck_language is not SupportedLanguage.KO
+                if repair_only and deck_language is not SupportedLanguage.KO
+                and (source_type == "kindle-highlights" or deck_language is not SupportedLanguage.LA)
                 else None
             )
+            if saved is not None and source_type != "kindle-highlights":
+                # A checker outage does not invalidate the generated sentence or its translation.
+                if not (saved.translation_text and saved.validation_flags and all(
+                    flag.code is ValidationFlagCode.DEFINITION_CHECK_UNAVAILABLE for flag in saved.validation_flags
+                )):
+                    saved = None
             if deck_language is SupportedLanguage.KO:
                 existing_record = self._get_existing_text_record(job_id, item_key)
                 existing_history = korean_selector_history_from_record(existing_record)
@@ -702,8 +709,8 @@ class GenerateTextItemsService:
                 except Exception:
                     pass
             if validation is None:
-                validation = self._validate_bundle(
-                    bundle=generated_bundle,
+                generated_bundle, validation = select_validated_example(
+                    self._validate_bundle, bundle=generated_bundle,
                     candidate=lexical_candidate,
                     seen_sentences=seen_sentences,
                     source_type=source_type,
@@ -769,6 +776,9 @@ class GenerateTextItemsService:
                 remaining_missing -= 1
             if metrics is not None:
                 metrics.repairs += repair_attempt_count
+                if (record.review_status is ReviewStatus.ACCEPTED
+                        and record.sentence_provenance.metadata.get("used_alternative")):
+                    metrics.alternativesAccepted += 1
                 metrics.publish(total=len(candidates))
             if progress_callback is not None:
                 progress_callback(
@@ -900,8 +910,8 @@ class GenerateTextItemsService:
             if callable(repair)
             else self.text_generation_service.generate_bundle(**arguments)
         )
-        retry_validation = self._validate_bundle(
-            bundle=retry_bundle,
+        retry_bundle, retry_validation = select_validated_example(
+            self._validate_bundle, bundle=retry_bundle,
             candidate=candidate,
             seen_sentences=seen_sentences,
             source_type=source_type,
@@ -1062,6 +1072,40 @@ class GenerateTextItemsService:
         if not callable(getter):
             return None
         return getter(job_id, item_key)
+
+
+def select_validated_example(
+    validate_bundle: Callable[..., TextValidationResult], *,
+    bundle: GeneratedTextBundle, candidate: LexicalCardCandidate,
+    deck_language: SupportedLanguage, source_type: str | None, seen_sentences: set[str] | None,
+    job_id: str | None, item_key: str | None, rate_limiter: RateLimiter | None,
+) -> tuple[GeneratedTextBundle, TextValidationResult]:
+    def validate(option: GeneratedTextBundle) -> TextValidationResult:
+        return validate_bundle(
+            bundle=option, candidate=candidate, deck_language=deck_language, source_type=source_type,
+            seen_sentences=seen_sentences, job_id=job_id, item_key=item_key, rate_limiter=rate_limiter,
+        )
+
+    initial = validate(bundle)
+    # A spare Highlight sentence must never inherit another example's translation.
+    if not (initial.needs_text_repair and bundle.alternative and not bundle.translation.text
+            and requires_study_form(candidate, deck_language, source_type)):
+        return bundle, initial
+    provenance = bundle.sentence.provenance
+    alternative = GeneratedTextBundle(
+        sentence=GeneratedSentence(
+            text=bundle.alternative, target_language=deck_language.value,
+            provenance=provenance.model_copy(update={
+                "metadata": {**provenance.metadata, "used_alternative": True},
+            }),
+        ),
+        translation=bundle.translation,
+    )
+    checked = validate(alternative)
+    # Preserve a candidate awaiting verification instead of paying to rewrite it.
+    if not checked.needs_text_repair:
+        return alternative, checked
+    return bundle, initial
 
 
 def _provenance_note_value(notes: list[str], key: str) -> str | None:

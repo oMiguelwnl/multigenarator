@@ -333,6 +333,34 @@ def make_persisted_korean_candidate(
     )
 
 
+def test_manual_highlight_regeneration_validates_spare_before_repair():
+    candidate = make_candidate(item_key="line-1")
+    candidate.provenance.notes.append("highlight_input=vocabulary")
+    row = PersistedCandidate("lex-line-1", "line-1", candidate)
+    row.source_type = "kindle-highlights"
+    bundle = make_bundle(sentence="Das ist der falsche Satz.", translation="original", sentence_language="de")
+    bundle.translation = bundle.translation.model_copy(update={
+        "text": "", "provenance": TextProvenance(source="not-required-by-source-profile",
+                                                metadata={"source_type": "kindle-highlights"}),
+    })
+    bundle.alternative = "Das ist der richtige Satz."
+    generation = FakeGenerationService(bundles=[bundle, bundle])
+    validator = FakeValidationService(results=[
+        make_validation_result(status=ValidationStatus.FAILED, label=ConfidenceLabel.LOW, score=0.1),
+        make_validation_result(status=ValidationStatus.PASSED, label=ConfidenceLabel.HIGH, score=0.9),
+    ])
+    service = RegenerateTextItemService(
+        job_repository=FakeJobRepository(),
+        lexical_repository=FakeLexicalRepository(candidates={("job-1", "line-1"): row}),
+        text_repository=FakeTextRepository(records={("job-1", "line-1"): make_record(item_key="line-1")}),
+        text_generation_service=generation, text_validation_service=validator,
+    )
+    result = service.execute(job_id="job-1", item_key="line-1", deck_language=SupportedLanguage.DE)
+    assert len(generation.calls) == 1
+    assert result.example_sentence == bundle.alternative
+    assert len(validator.calls) == 2
+
+
 def test_regenerate_text_item_updates_only_requested_row() -> None:
     lexical_repository = FakeLexicalRepository(
         candidates={

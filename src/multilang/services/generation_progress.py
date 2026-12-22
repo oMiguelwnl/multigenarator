@@ -33,6 +33,8 @@ class GenerationMetrics:
     cache: int = 0
     hits: int = 0
     repairs: int = 0
+    alternativesAccepted: int = 0
+    audioReduced: bool = False
     blocked: int = 0
     syntheses: int = 0
     pairs: int = 0

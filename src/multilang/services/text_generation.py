@@ -10,7 +10,12 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from multilang.domain.definitions import DefinitionConsistencyRequest, DefinitionConsistencyVerdict
+from multilang.domain.definitions import (
+    AssessedVerdict,
+    DefinitionConsistencyRequest,
+    DefinitionConsistencyVerdict,
+    ExampleAssessment,
+)
 from multilang.domain.jobs import SupportedLanguage
 from multilang.domain.korean import KoreanLexicalIdentity, KoreanTextError, canonicalize_korean
 from multilang.domain.korean_provider import (
@@ -298,6 +303,7 @@ class DefinitionGenerationResult(BaseModel):
 
 class SentenceGenerationResult(BaseModel):
     sentence: str = Field(min_length=1)
+    alternative: str | None = Field(default=None, exclude_if=lambda value: value is None)
     intended_sense: str | None = None
     uncertainty_notes: list[str] = Field(default_factory=list)
     provenance: dict[str, Any] = Field(default_factory=dict)
@@ -386,6 +392,7 @@ class GeneratedTranslation(BaseModel):
 class GeneratedTextBundle(BaseModel):
     sentence: GeneratedSentence
     translation: GeneratedTranslation
+    alternative: str | None = Field(default=None, exclude=True)
 
 
 class TextGenerationService:
@@ -640,6 +647,7 @@ class TextGenerationService:
             )
 
         return GeneratedTextBundle(
+            alternative=sentence_result.alternative if requires_study_form(candidate, deck_language, source_type) else None,
             sentence=GeneratedSentence(
                 text=sentence_result.sentence,
                 target_language=deck_language.value,
@@ -703,14 +711,17 @@ class TextGenerationService:
             "definition_consistency", request, adapter=self._sentence_adapter,
             prompt_version=(
                 "definition-consistency-v1" if request.source_language in {"ko", "la"}
-                else "definition-consistency-v4"
+                else "definition-consistency-v5"
             ),
         )
         if self._provider_cache is not None:
             cached = self._provider_cache.get(key)
             if cached is not None:
                 try:
-                    verdict = DefinitionConsistencyVerdict.model_validate(cached.response)
+                    verdict = (
+                        ExampleAssessment.model_validate(cached.response).verdict()
+                        if "grammar" in cached.response else DefinitionConsistencyVerdict.model_validate(cached.response)
+                    )
                     if verdict.decision != "uncertain":
                         return verdict
                 except ValidationError:
@@ -729,7 +740,8 @@ class TextGenerationService:
             response.verdict if isinstance(response, DefinitionConsistencyResult) else response
         )
         if self._provider_cache is not None and verdict.decision != "uncertain":
-            self._provider_cache.put(key, verdict.model_dump(mode="json"), metadata={"advisory": True})
+            payload = verdict.assessment if isinstance(verdict, AssessedVerdict) else verdict
+            self._provider_cache.put(key, payload.model_dump(mode="json"), metadata={"advisory": True})
         return verdict
 
     def _generate_sentence(self, request: SentenceGenerationRequest, *, job_id: str | None = None, item_key: str | None = None) -> SentenceGenerationResult:
@@ -739,7 +751,7 @@ class TextGenerationService:
         if request.source_type == "kindle-highlights":
             prompt_version += "/highlight-short-sentence-v1"
             if request.require_study_form:
-                prompt_version += "/de-surface-v5/" + getattr(self._sentence_adapter, "highlight_strategy", "single")
+                prompt_version += "/de-surface-v6/" + getattr(self._sentence_adapter, "highlight_strategy", "single")
         elif request.source_type == "word-list":
             prompt_version += "/word-list-short-sentence-v1"
         key = _cache_key_for_request("sentence", request, adapter=self._sentence_adapter, prompt_version=prompt_version)

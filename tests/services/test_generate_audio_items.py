@@ -530,6 +530,66 @@ def test_reusable_sentence_requires_its_display_text_to_match() -> None:
 
 
 @pytest.mark.parametrize("overlap", [False, True])
+def test_rate_limit_serializes_following_pairs_without_replaying_assets(overlap, monkeypatch):
+    from threading import Barrier, BrokenBarrierError
+    from types import SimpleNamespace
+
+    from multilang.services.azure_speech_adapter import AzureSpeechAdapter
+    from multilang.services.generation_progress import GenerationMetrics
+    from multilang.settings import Settings
+
+    counters = GenerationMetrics()
+    monkeypatch.setattr("multilang.services.generate_audio_items.metrics", counters)
+    first = Barrier(2, timeout=3)
+    second = Barrier(2, timeout=0.3)
+    concurrent = []
+    calls = []
+
+    class Worker(FakeAudioSynthesisService):
+        settings = Settings(_env_file=None, audio_workers=2, overlap_audio=overlap)
+        adapter = AzureSpeechAdapter(settings)
+        provider_call_logger = None
+
+        def synthesize_prepared_asset(self, asset):
+            calls.append((asset.item_key, asset.asset_kind))
+            if asset.item_key == "alpha":
+                first.wait()
+                if asset.asset_kind is AudioAssetKind.WORD:
+                    self.provider_call_logger.insert(SimpleNamespace(error_code="rate_limited"))
+            else:
+                try:
+                    second.wait()
+                    concurrent.append(asset.asset_kind)
+                except BrokenBarrierError:
+                    pass
+            return super().synthesize_prepared_asset(asset)
+
+    keys = ["alpha", "beta"]
+    source = "word-list"
+    texts = [make_text_record(item_key=k, review_status=ReviewStatus.ACCEPTED) for k in keys]
+    candidates = {k: make_candidate(item_key=k, source_type=source) for k in keys}
+    prepared = {k: AudioSynthesisBundle(
+        word_asset=make_asset(item_key=k, asset_kind=AudioAssetKind.WORD, status=AudioSynthesisStatus.PENDING),
+        sentence_asset=make_asset(item_key=k, asset_kind=AudioAssetKind.SENTENCE, status=AudioSynthesisStatus.PENDING),
+    ) for k in keys}
+    repo = FakeAudioRepository()
+    service = GenerateAudioItemsService(
+        job_repository=FakeJobRepository(), lexical_repository=FakeLexicalRepository(candidates=candidates),
+        text_repository=FakeTextRepository(accepted_records=texts), audio_repository=repo,
+        audio_synthesis_service=Worker(prepared=prepared),
+    )
+    if overlap:
+        with service.audio_window(SupportedLanguage.FR, overlap=True, source_type=source) as window:
+            for text in texts:
+                window.accept(text, candidates[text.item_key], source)
+    else:
+        service.execute(job_id="job-1", deck_language=SupportedLanguage.FR)
+    assert not concurrent
+    assert counters.audioReduced
+    assert len(set(calls)) == len(calls) == len(repo.saved_assets) == 4
+
+
+@pytest.mark.parametrize("overlap", [False, True])
 @pytest.mark.parametrize(("language", "source"), [
     (SupportedLanguage.DE, "kindle-highlights"),
     (SupportedLanguage.FR, "word-list"),

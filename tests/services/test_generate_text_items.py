@@ -748,6 +748,104 @@ def test_generate_text_items_repair_only_uses_review_selection_without_missing_o
     assert repository.missing_only_calls == []
 
 
+@pytest.mark.parametrize(("strategy", "scenario"), [
+    ("dual", "valid"), ("on_repair", "valid"), ("single", "valid"),
+    ("dual", "duplicate"), ("dual", "unavailable"), ("dual", "bad_grammar"),
+])
+def test_highlight_reuses_validated_alternative_before_another_generation(strategy, scenario, monkeypatch):
+    import json
+
+    from multilang.services.generation_progress import GenerationMetrics
+    from multilang.services.provider_text_adapters import LiteLLMSentenceAdapter
+    from multilang.services.text_generation import TextGenerationService
+    from multilang.settings import Settings
+
+    first = "Die Mann schlägt den Pflock ein."
+    alternative = "Der Bauer schlägt den Pflock ein."
+    generated, checked = [], []
+    counters = GenerationMetrics()
+    monkeypatch.setattr("multilang.services.generate_text_items.metrics", counters)
+
+    def complete(**kwargs):
+        message = kwargs["messages"][1]["content"]
+        if "definition_consistency" in str(kwargs["response_format"]):
+            sentence = json.loads(message)["sentence"]
+            checked.append(sentence)
+            if scenario == "unavailable" and sentence == alternative:
+                raise ValueError("review unavailable")
+            verdict = "consistent" if sentence == alternative and scenario != "bad_grammar" else "mismatch"
+            payload = dict(sense="consistent", grammar=verdict, part_of_speech="consistent")
+        else:
+            generated.append(message)
+            payload = dict(sentence=first, alternative=alternative)
+        return {"choices": [{"message": {"content": json.dumps(payload)}}]}
+
+    generator = TextGenerationService(
+        sentence_adapter=LiteLLMSentenceAdapter(Settings(
+            _env_file=None, text_generation_model="openrouter/google/gemini-2.5-flash-lite",
+            highlight_de_candidates=strategy,
+        ), completion_func=complete),
+        translation_adapter=None,
+    )
+    candidate = make_candidate(lemma="Pflock", translation_target_language="de")
+    candidate.provenance.notes.append("highlight_input=vocabulary")
+    candidate.definitions_html = "Subst. Kurzer Pfahl"
+    candidate.definition_language = "de"
+    repo = FakeTextRepository(candidates=[PersistedCandidate("lex", "line", candidate, "kindle-highlights")])
+    if scenario == "duplicate":
+        repo.existing_sentences.append(alternative)
+    service = GenerateTextItemsService(
+        job_repository=FakeJobRepository(), lexical_repository=None, text_repository=repo,
+        text_generation_service=generator,
+        text_validation_service=TextValidationService(
+            require_definition_consistency=True, definition_consistency_checker=generator.review_definition,
+            language_identifier=SimpleNamespace(detect=lambda *a, **kw: SimpleNamespace(reliable=False)),
+        ),
+        tatoeba_sentence_source=FakeTatoebaSentenceSource(fallback=None),
+    )
+    result = service.execute(job_id="job", deck_language=SupportedLanguage.DE)
+    assert len(generated) == (1 if strategy == "dual" and scenario in {"valid", "unavailable"} else 2)
+    if len(generated) == 2:
+        assert "grammar_mismatch" in generated[1]
+    record, = repo.saved_records
+    if scenario == "unavailable":
+        assert record.review_reason == "definition_check_unavailable"
+        assert record.example_sentence == alternative
+    elif scenario == "bad_grammar":
+        assert record.review_reason == "grammar_mismatch" and result.accepted_items == 0
+    elif strategy == "single" or scenario == "duplicate":
+        assert result.review_required_items == 1 and alternative not in checked
+    else:
+        assert checked[-1] == record.example_sentence == alternative
+        assert result.accepted_items == 1
+        assert record.sentence_provenance.metadata["used_alternative"] is True
+        assert record.repair_attempt_count == int(strategy == "on_repair")
+    assert counters.alternativesAccepted == int(result.accepted_items == 1)
+
+
+def test_word_list_rechecks_saved_example_after_checker_outage_without_regeneration():
+    original = make_bundle(sentence="I wash the cup at home.", translation="Eu lavo a xícara em casa.")
+    unavailable = make_validation_result(
+        status=ValidationStatus.FAILED, label=ConfidenceLabel.LOW, score=0.1,
+        flags=[ValidationFlag(code=ValidationFlagCode.DEFINITION_CHECK_UNAVAILABLE, detail="outage")],
+    )
+    repo = FakeTextRepository(candidates=[PersistedCandidate("lex", "line", make_candidate())])
+    generation = FakeGenerationService(bundles=[original, original])
+    service = GenerateTextItemsService(
+        job_repository=FakeJobRepository(), lexical_repository=None, text_repository=repo,
+        text_generation_service=generation,
+        tatoeba_sentence_source=FakeTatoebaSentenceSource(fallback=None),
+        text_validation_service=FakeValidationService(results=[
+            unavailable, make_validation_result(status=ValidationStatus.PASSED, label=ConfidenceLabel.HIGH, score=0.9),
+        ]),
+    )
+    assert service.execute(job_id="job", deck_language=SupportedLanguage.EN).review_required_items == 1
+    repo.existing_sentences = [original.sentence.text]
+    assert service.execute(job_id="job", deck_language=SupportedLanguage.EN, repair_only=True).accepted_items == 1
+    assert len(generation.calls) == 1
+    assert repo.saved_records[-1].translation_text == original.translation.text
+
+
 def test_generate_text_items_repairs_once_then_accepts() -> None:
     repository = FakeTextRepository(
         candidates=[PersistedCandidate(id="lex-1", item_key="line-1", candidate=make_candidate())]

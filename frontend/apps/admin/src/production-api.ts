@@ -14,12 +14,13 @@ export type ProductionProgress = {
   imported: number | null; duplicates: number; excluded: number;
   audio: number | null; failedAudio: number; reusedAudio: number; perCard: number;
   pairs: number; syntheses: number; repairs: number; blocked: number;
+  alternativesAccepted?: number; audioReduced?: boolean;
   requests: number; tokens: number | null; cost: number | null; priced: number;
   cache: number; hits: number; ram: number | null; exported: number | null;
 };
 export type Production = {
   id: string; name: string; language: string; supportLanguage: string; kind: Material;
-  status: 'queued' | 'running' | 'completed' | 'failed'; stage: string; message: string;
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'review'; stage: string; message: string;
   updatedAt: string; jobId: string | null; canDownload: boolean;
   progress?: ProductionProgress | null;
   priorRequests?: number;
@@ -29,7 +30,7 @@ export type Production = {
   execution?: Execution | null;
   updateFrom?: string | null;
 };
-export const statusLabels = { queued: 'Na fila', running: 'Em andamento', completed: 'Concluída', failed: 'Falhou' };
+export const statusLabels = { queued: 'Na fila', running: 'Em andamento', completed: 'Concluída', failed: 'Falhou', review: 'Revisão pendente' };
 export const languageName = (code: string) => Object.keys(LANGUAGE_CODES).find(label => LANGUAGE_CODES[label] === code) ?? code;
 export const materialId = (label: string) => (Object.keys(materialLabels) as Material[]).find(id => materialLabels[id] === label);
 export const usesStudyLanguage = (draft: Draft) => materialId(draft.kind) === 'highlights' && draft.language !== 'Coreano';

@@ -142,6 +142,8 @@ class ProductionProgress(BaseModel):
     pairs: int = 0
     syntheses: int = 0
     repairs: int = 0
+    alternativesAccepted: int = 0
+    audioReduced: bool = False
     blocked: int = 0
     requests: int = 0
     tokens: int | None = None
@@ -160,7 +162,9 @@ class ProductionProgress(BaseModel):
             except ValidationError:
                 return False
             fields = {"ram", "audio", "perCard", "failedAudio", "reusedAudio", "pairs", "syntheses"}
+            self.audioReduced = self.audioReduced or sample.audioReduced
             if not self.repairing or sample.audio is None:
+                fields.add("alternativesAccepted")
                 fields.update({"total", "requests", "tokens", "cost", "priced", "cache", "hits", "repairs", "blocked"})
             for name in fields & sample.model_fields_set:
                 setattr(self, name, getattr(sample, name))
@@ -195,7 +199,7 @@ class Production(BaseModel):
     language: str
     supportLanguage: str
     kind: Kind
-    status: Literal["queued", "running", "completed", "failed"]
+    status: Literal["queued", "running", "completed", "failed", "review"]
     stage: str
     message: str
     createdAt: datetime
@@ -344,7 +348,7 @@ class ProductionService:
                 raise HTTPException(422, "Esta modalidade não oferece retomada por etapa.")
             if action == "partial" and (row.language == "ko" or row.kind == "frequency"):
                 raise HTTPException(422, "Esta produção exige exportação completa.")
-            if row.status != "failed" or not row.jobId:
+            if row.status not in {"failed", "review"} or not row.jobId:
                 raise HTTPException(409, "A produção não possui um trabalho corrigível.")
             lease = self._try_lease()
             if lease is None:
@@ -355,7 +359,7 @@ class ProductionService:
                 if attempt in row.repairIds:
                     lease.close()
                     return row
-                if row.status != "failed":
+                if row.status not in {"failed", "review"}:
                     raise HTTPException(409, "A situação da produção mudou. Atualize a página.")
                 row.repairIds.append(attempt)
                 if row.progress:
@@ -408,8 +412,15 @@ class ProductionService:
                 if row.kind in GENERIC:
                     row.progress = ProductionProgress(repairing=req is None)
 
+                # Only the final CLI summary can pause export, never transient progress.
+                text_summary: dict[str, int] = {}
+
                 def observe(line: str) -> None:
                     nonlocal last_save
+                    key, _, value = line.partition("=")
+                    if key in {"text_processed_items", "accepted_text_items", "review_required_text_items"}:
+                        if value.isdecimal() and len(value) <= 12:
+                            text_summary[key] = int(value)
                     if row.jobId is None and line.startswith("job_id="):
                         self._set(row, jobId=UUID(line.removeprefix("job_id=")))
                     if not row.progress or not row.progress.observe(line):
@@ -473,6 +484,20 @@ class ProductionService:
                     if progress.failedAudio:
                         failure = f"Faltam {progress.failedAudio} gravações. Retome a produção para recuperar as pendências."
                         raise ValueError("incomplete audio")
+                if row.progress and len(text_summary) == 3:
+                    processed = text_summary["text_processed_items"]
+                    accepted = text_summary["accepted_text_items"]
+                    review = text_summary["review_required_text_items"]
+                    if review and accepted + review == processed:
+                        row.progress.processed = processed
+                        row.progress.total = max(processed, row.progress.total)
+                        row.progress.accepted = accepted
+                        row.progress.review = review
+                        message = ("1 texto precisa de revisão." if review == 1
+                                   else f"{review} textos precisam de revisão.")
+                        self._set(row, status="review", stage="Revisão", canDownload=False,
+                                  message=message + " Os itens aprovados foram preservados.")
+                        return
                 self._set(row, status="running", stage="Exportação", message="Validando o pacote Anki.")
                 failure = "Confira as pendências do conteúdo, do áudio e do inventário desta modalidade."
                 if row.kind in GENERIC:

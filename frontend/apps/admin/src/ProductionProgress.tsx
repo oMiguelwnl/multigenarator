@@ -72,11 +72,13 @@ export function ProgressPanel({ job, disconnected }: { job: Production; disconne
         {running && !stale && remaining > 0 && p.processed >= 3 && <> · Cerca de {number(Math.ceil(remaining / rate))} min para terminar os textos</>}
       </p>}
       {p.blocked > 0 && <p className="warn">Bloqueios temporários de chamadas ao provedor · {number(p.blocked)}</p>}
+      {!!p.alternativesAccepted && <p>Textos aprovados com a segunda frase · {number(p.alternativesAccepted)}</p>}
     </div>}
     <div className="run-section">
       <div className="run-line"><h2>Áudio</h2>
         {p.audio !== null && <strong>{number(audio - p.failedAudio)}{expected > 0 && <> de {number(expected)}</>} gravações prontas</strong>}
       </div>
+      {p.audioReduced && <p className="warn">O provedor limitou as solicitações. A síntese passou a uma gravação por vez.</p>}
       {p.audio === null ? <p>{running && job.execution?.overlapAudio ? 'Os pares são preparados à medida que os textos são aprovados.' : running ? 'A síntese começa após a validação dos textos.' : 'A síntese não foi iniciada.'}</p> : <>
         <Meter label="Gravações processadas" done={audio} total={expected} attention={p.failedAudio}/>
         <dl>
