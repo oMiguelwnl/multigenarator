@@ -543,7 +543,7 @@ def test_highlight_import_is_local_idempotent_and_keeps_private_excerpt_separate
     class Grounding:
         def resolve_korean_highlight_text(self, text):
             return tuple(KoreanResolvedLexeme(surface_form="집", word_position=index, identity=identity) for index in (0, 1))
-        def ground_highlight_candidate(self, *, language, candidate, rate_limiter=None):
+        def ground_highlight_candidate(self, *, language, candidate, support_language, rate_limiter=None):
             return LexicalCardCandidate(submitted_form="집", display_form="집", lemma="집", lemma_key=identity.lexical_key,
                 korean_identity=identity, definitions_html="casa", definition_language="pt",
                 translation_target_language="pt", grounding_status=GroundingStatus.GROUNDED,

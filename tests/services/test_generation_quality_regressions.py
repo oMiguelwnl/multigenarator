@@ -152,7 +152,7 @@ def test_audio_normalization_preserves_display_but_accepts_typographic_apostroph
     from multilang.services.audio_synthesis import AudioSynthesisService
     from multilang.settings import Settings
     service = AudioSynthesisService(adapter=SimpleNamespace(available_voice_ids=lambda: None), settings=Settings(_env_file=None))
-    asset = service._prepare_asset(language=SupportedLanguage.FR, job_id="job", item_key="item", asset_kind=AudioAssetKind.WORD, display_text="l’homme")
+    asset = service._prepare_asset(voice=service._select_voice(SupportedLanguage.FR), job_id="job", item_key="item", asset_kind=AudioAssetKind.WORD, display_text="l’homme")
     assert_word_audio_matches_word(asset, "l’homme")
     assert asset.display_text == "l’homme"
     assert asset.normalized_input.tts_text == "l'homme"
@@ -166,7 +166,7 @@ def test_sentence_audio_binding_rejects_old_example():
     from multilang.services.audio_synthesis import AudioSynthesisService
     from multilang.settings import Settings
     service = AudioSynthesisService(adapter=SimpleNamespace(available_voice_ids=lambda: None), settings=Settings(_env_file=None))
-    asset = service._prepare_asset(language=SupportedLanguage.EN, job_id="job", item_key="item", asset_kind=AudioAssetKind.SENTENCE, display_text="I run every morning.")
+    asset = service._prepare_asset(voice=service._select_voice(SupportedLanguage.EN), job_id="job", item_key="item", asset_kind=AudioAssetKind.SENTENCE, display_text="I run every morning.")
     with pytest.raises(AudioIntegrityError):
         assert_sentence_audio_matches_sentence(asset, "I run beside the river.")
 
@@ -180,7 +180,7 @@ def test_synthesis_rejects_non_audio_bytes(tmp_path):
         path.write_bytes(b"not an mp3 recording")
         return AudioSynthesisResponse(storage_path=path, byte_size=path.stat().st_size, duration_ms=900)
     service = AudioSynthesisService(adapter=SimpleNamespace(available_voice_ids=lambda: None, synthesize=synthesize), settings=Settings(_env_file=None, audio_storage_dir=tmp_path))
-    asset = service._prepare_asset(language=SupportedLanguage.EN, job_id="job", item_key="item", asset_kind=AudioAssetKind.WORD, display_text="house")
+    asset = service._prepare_asset(voice=service._select_voice(SupportedLanguage.EN), job_id="job", item_key="item", asset_kind=AudioAssetKind.WORD, display_text="house")
     assert service.synthesize_prepared_asset(asset).provenance.status is AudioSynthesisStatus.FAILED
 
 
@@ -194,7 +194,7 @@ def test_runtime_export_rechecks_media_bytes_and_recorded_hash(tmp_path):
     from multilang.settings import Settings
 
     service = AudioSynthesisService(adapter=SimpleNamespace(available_voice_ids=lambda: None), settings=Settings(_env_file=None))
-    asset = service._prepare_asset(language=SupportedLanguage.EN, job_id="job", item_key="house", asset_kind=AudioAssetKind.WORD, display_text="house")
+    asset = service._prepare_asset(voice=service._select_voice(SupportedLanguage.EN), job_id="job", item_key="house", asset_kind=AudioAssetKind.WORD, display_text="house")
     path = tmp_path / "house.mp3"
     path.write_bytes(SILENT_MP3)
     asset.provenance = asset.provenance.model_copy(update={

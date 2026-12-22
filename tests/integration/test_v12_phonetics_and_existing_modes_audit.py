@@ -87,8 +87,10 @@ def test_phase16_existing_mode_audit_reexecutes_regression_boundaries(
         monkeypatch,
     )
     existing_mode_evidence.test_cli_accepts_public_highlights_but_rejects_internal_kindle_highlights()
+    privacy_dir = tmp_path / "privacy"
+    privacy_dir.mkdir()
     existing_mode_evidence.test_highlight_generation_audio_qa_evidence_is_source_aware_and_private_safe(
-        tmp_path / "privacy"
+        privacy_dir, monkeypatch
     )
 
     assert "Translation" in FREQUENCY_EXPORT_CARD_FIELD_NAMES
