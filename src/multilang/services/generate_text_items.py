@@ -867,7 +867,7 @@ class GenerateTextItemsService:
         provenance = bundle.sentence.provenance
         if study_form:
             provenance = provenance.model_copy(update={
-                "metadata": {**provenance.metadata, "validation_policy": "de-highlight-v4"}
+                "metadata": {**provenance.metadata, "validation_policy": "de-highlight-v5"}
             })
         return TextQualityRecord(
             job_id=job_id,

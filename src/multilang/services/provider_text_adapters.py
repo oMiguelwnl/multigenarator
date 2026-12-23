@@ -209,19 +209,24 @@ class LiteLLMSentenceAdapter:
                 response_name="sentence",
             )
         sentence = str(payload.get("sentence") or "").strip()
+        if request.require_study_form and request.target_language == "de" and request.source_type == "kindle-highlights":
+            sentence = " ".join(sentence.split())
         reserve = None
         used_alternative = False
         if constrained:
             # Never splice an inflection into a sentence written for a different case.
             target = highlight_target_pattern(request.display_form)
             alternative = payload.get("alternative")
+            if isinstance(alternative, str):
+                alternative = " ".join(alternative.split())
+
             def usable(value: str) -> bool:
                 return (len(target.findall(value)) == 1 and 5 <= len(value.split()) <= 12
                         and not value.endswith("?")
-                        and study_issue(request.display_form, value, request.definitions_html or "") is None)
+                        and study_issue(request.display_form, value, request.definitions_html or "",
+                                        lemma=request.lemma) is None)
 
-            if isinstance(alternative, str) and usable(alternative.strip()):
-                alternative = alternative.strip()
+            if isinstance(alternative, str) and usable(alternative):
                 if not usable(sentence):
                     sentence = alternative
                     used_alternative = True

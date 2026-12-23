@@ -285,7 +285,7 @@ class TextValidationService:
         if require_study_form and context.target_language == "de" and not flags:
             from multilang.services.german_study import study_issue
 
-            issue = study_issue(display_form, context.sentence_text, definitions_html or "")
+            issue = study_issue(display_form, context.sentence_text, definitions_html or "", lemma=lemma)
             if issue is not None:
                 flags.append(ValidationFlag(code=issue, detail="German study form conflicts with its context"))
         if sentence_curriculum is None:

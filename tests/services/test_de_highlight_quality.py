@@ -16,7 +16,7 @@ from multilang.services.text_validation import TextValidationService
 PAIRS = json.loads(Path(__file__).with_name("de_highlight_pairs.json").read_text(encoding="utf8"))
 
 
-def validate(word, definition, text, study=True):
+def validate(word, definition, text, study=True, lemma=None):
     checks = []
     validator = TextValidationService(
         language_identifier=SimpleNamespace(
@@ -33,7 +33,7 @@ def validate(word, definition, text, study=True):
         sentence=GeneratedSentence(text=text, target_language="de", provenance=provenance),
         translation=GeneratedTranslation(text=text, target_language="de", provenance=provenance),
         display_form=word,
-        lemma=word,
+        lemma=lemma or word,
         require_translation=False,
         require_study_form=study,
         definition_language="de",
@@ -209,11 +209,180 @@ def test_guidance_is_bound_to_the_lexical_sense(word, definition, expected):
     assert expected in hint if expected else not hint
 
 
-@pytest.mark.parametrize(("word", "definition", "text"), [
-    ("aufzuzeichnen", "verb: aufnehmen", "Wir müssen die wichtigsten Punkte aufzuzeichnen."),
-    ("aufzuzeichnen", "verb: aufnehmen", "Wir können die schönen Ölgemälde aufzuzeichnen."),
-    ("neben", "preposition: zusätzlich zu", "Neben dem roten Auto steht ein Fahrrad."),
-])
+@pytest.mark.parametrize(
+    ("word", "definition", "text"),
+    [
+        ("aufzuzeichnen", "verb: aufnehmen", "Wir müssen die wichtigsten Punkte aufzuzeichnen."),
+        ("aufzuzeichnen", "verb: aufnehmen", "Wir können die schönen Ölgemälde aufzuzeichnen."),
+        ("neben", "preposition: zusätzlich zu", "Neben dem roten Auto steht ein Fahrrad."),
+    ],
+)
 def test_inflected_context_stops_before_provider(word, definition, text):
     flags, checks = validate(word, definition, text)
     assert flags and not checks
+
+
+@pytest.mark.parametrize(
+    ("form", "lemma", "gloss", "negative", "positive"),
+    [
+        (
+            "graben",
+            "graben",
+            "verb: eine Vertiefung ausheben",
+            "Die Kinder wollen einen tiefen Graben.",
+            "Die Kinder graben im Garten ein Loch.",
+        ),
+        (
+            "essen",
+            "essen",
+            "verb: Nahrung aufnehmen",
+            "Das Essen schmeckt uns sehr gut.",
+            "Essen müssen wir heute früher als sonst.",
+        ),
+        (
+            "Kraft",
+            "Kraft",
+            "noun: Stärke",
+            "Die Maschine hat\nkraft\nfür schwere Arbeiten.",
+            "Die Übung kostet viel Kraft.",
+        ),
+        (
+            "Unentschlossenes",
+            "Unentschlossenes",
+            "noun: Zeichen der Unsicherheit",
+            "Er zeigte ein unentschlossenes Zögern.",
+            "Sein Blick hatte etwas Unentschlossenes.",
+        ),
+        (
+            "abzuschreiten",
+            "abschreiten",
+            "verb: mit Schritten messen",
+            "Die Fläche muss von uns noch einmal abzuschreiten.",
+            "Sie begann, die Strecke abzuschreiten.",
+        ),
+        (
+            "abzuholen",
+            "abholen",
+            "verb: jemanden holen",
+            "Wir müssen das Kind abzuholen.",
+            "Wir müssen versuchen, das Kind abzuholen.",
+        ),
+        (
+            "Ansicht",
+            "Ansicht",
+            "noun: Meinung",
+            "Meine Ansicht nach ist es zu spät.",
+            "Meiner Ansicht nach ist es zu spät.",
+        ),
+        (
+            "Meinung",
+            "Meinung",
+            "noun: Auffassung",
+            "Seine Meinung nach stimmt die Rechnung.",
+            "Seiner Meinung nach stimmt die Rechnung.",
+        ),
+        (
+            "Maße",
+            "Maß",
+            "noun: Einheit, in der etwas gemessen wird",
+            "Die Maße des Stoffes sind ausreichend.",
+            "Meter und Zentimeter sind Maße für Längen.",
+        ),
+        (
+            "Heizung",
+            "Heizung",
+            "noun: Prozess des Heizens",
+            "Die Heizung des Hauses ist defekt.",
+            "Die Heizung der Räume dauert lange.",
+        ),
+        (
+            "aufzuzeichnen",
+            "aufzeichnen",
+            "verb: etwas auf etwas zeichnen",
+            "Sie versucht, die wichtigen Fakten aufzuzeichnen.",
+            "Er versucht, die Umrisse auf Papier aufzuzeichnen.",
+        ),
+        (
+            "Schritte",
+            "Schritt",
+            "noun: Aufsetzen eines Fußes",
+            "Die nächsten Schritte sind für das Projekt entscheidend.",
+            "Ich hörte Schritte auf der Treppe.",
+        ),
+        (
+            "selbst",
+            "selbst",
+            "particle: auch, sogar",
+            "Er hat sich selbst geholfen.",
+            "Selbst der Lehrer konnte die Frage nicht beantworten.",
+        ),
+    ],
+)
+def test_holdout_contrasts(form, lemma, gloss, negative, positive):
+    flags, checks = validate(form, gloss, negative, lemma=lemma)
+    assert flags and not checks
+    flags, checks = validate(form, gloss, positive, lemma=lemma)
+    assert not flags and checks
+
+
+@pytest.mark.parametrize(
+    ("word", "definition", "sentence"),
+    [
+        ("Graben", "noun: Vertiefung", "Dort liegt ein tiefer Graben."),
+        ("Heizung", "noun: Heizgerät", "Die Heizung ist schon wieder defekt."),
+        ("Ansicht", "noun: Meinung", "Ich ändere meine Ansicht nach dem Gespräch."),
+        ("Laufen", "noun: Bewegung", "Das Laufen macht mir große Freude."),
+        ("abzuholen", "verb: holen", "Wir werden gebeten, die Kinder abzuholen."),
+        ("aufzuzeichnen", "verb: dokumentieren", "Wir versuchen, die Fakten aufzuzeichnen."),
+        (
+            "neben",
+            "preposition: zusätzlich zu",
+            "Neben dem Studium engagiert sie sich ehrenamtlich.",
+        ),
+    ],
+)
+def test_holdout_context_preserved(word, definition, sentence):
+    flags, checks = validate(word, definition, sentence)
+    assert not flags and checks
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        "Die alten\nTruhen enthielten viele Kostbarkeiten.",
+        "Die Truhen enthalten viele kostbarkeiten.",
+    ],
+)
+def test_whitespace_normalized_without_changing_noun_case(first):
+    from multilang.services.provider_text_adapters import LiteLLMSentenceAdapter
+    from multilang.services.text_generation import SentenceGenerationRequest
+    from multilang.settings import Settings
+
+    def complete(**kw):
+        data = dict(sentence=first, alternative="Im Schrank liegen\nviele wertvolle Kostbarkeiten.")
+        return {"choices": [{"message": {"content": json.dumps(data)}}]}
+
+    adapter = LiteLLMSentenceAdapter(
+        Settings(
+            _env_file=None,
+            highlight_de_candidates="dual",
+            text_generation_model="openrouter/google/gemini-2.5-flash-lite",
+        ),
+        completion_func=complete,
+    )
+    request = SentenceGenerationRequest(
+        target_language="de",
+        translation_target_language="de",
+        source_type="kindle-highlights",
+        require_study_form=True,
+        display_form="Kostbarkeiten",
+        lemma="Kostbarkeit",
+        definitions_html="noun: etwas Wertvolles",
+    )
+    result = adapter.generate_sentence(request)
+    assert result.sentence == (
+        "Die alten Truhen enthielten viele Kostbarkeiten."
+        if "Truhen enthielten" in first
+        else "Im Schrank liegen viele wertvolle Kostbarkeiten."
+    )
+    assert "\n" not in (result.alternative or "")
