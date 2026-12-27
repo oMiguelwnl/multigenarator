@@ -509,7 +509,38 @@ def prepare_model(language: str, root: Path, *, profile: str = "fast") -> dict:
     return model_status(language, root, profile=profile)
 
 
-def load_stanza_pipeline(language: str, root: Path, *, threads: int = 1, profile: str = "fast"):
+_DE_PARSER = "de/depparse/combined_nocharlm.pt"
+_DE_PARSER_SHA256 = "b666ed4f63b9092f2e86819f2b7e495e65c47a82b090b3f2c3fae0d8606f5e2f"
+
+
+def prepare_german_syntax(root: Path) -> None:
+    """Install only the optional parser alongside a verified fast German profile."""
+    import stanza
+
+    root = _plain_path(root)
+    manifest = verify_model_manifest(_manifest_path(root, "de", "fast"))
+    target = _plain_path(root / _DE_PARSER)
+    if not target.exists():
+        with tempfile.TemporaryDirectory(dir=root) as tmp:
+            staging = Path(tmp)
+            for relative in ("resources.json", "de/pretrain/conll17.pt"):
+                if relative not in manifest["files"]:
+                    raise ValueError("missing verified parser dependency")
+                (staging / relative).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(root / relative, staging / relative)
+            stanza.download(lang="de", model_dir=tmp, processors={"depparse": "combined_nocharlm"},
+                            package=None, resources_version=STANZA_RESOURCES_VERSION,
+                            download_json=False, verbose=False)
+            source = _plain_path(staging / _DE_PARSER)
+            if _file_digest(source) != _DE_PARSER_SHA256:
+                raise ValueError("German parser checksum mismatch")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            os.link(source, target)
+    load_stanza_pipeline("de", root, german_dependencies=True)
+
+
+def load_stanza_pipeline(language: str, root: Path, *, threads: int = 1, profile: str = "fast",
+                         german_dependencies: bool = False):
     import stanza
     import torch
     from stanza.pipeline.core import DownloadMethod
@@ -535,12 +566,20 @@ def load_stanza_pipeline(language: str, root: Path, *, threads: int = 1, profile
         from multilang.services.transformer_artifacts import local_foundation_cache
 
         options["foundation_cache"] = local_foundation_cache(manifest, Path(root))
+    processors = dict(manifest["processors"])
+    if german_dependencies:
+        if language != "de" or profile != "fast" or manifest["resource_version"] != "1.10.0":
+            raise ValueError("unsupported syntax model")
+        parser = _plain_path(root / _DE_PARSER)
+        if _file_digest(parser) != _DE_PARSER_SHA256:
+            raise ValueError("German parser artifact drift")
+        processors["depparse"] = "combined_nocharlm"
     return stanza.Pipeline(
         **options,
         lang=spec.model_language,
         dir=str(root),
         package=None,
-        processors=manifest["processors"],
+        processors=processors,
         download_method=DownloadMethod.NONE,
         resources_version=manifest["resource_version"],
         use_gpu=False,

@@ -230,6 +230,7 @@ class TextValidationService:
         self.require_definition_consistency = require_definition_consistency
         self.contextual_analyzer = contextual_analyzer
         self.contextual_model_root = contextual_model_root
+        self._german_syntax = None
 
     def validate(
         self,
@@ -310,6 +311,16 @@ class TextValidationService:
             definitions_html=definitions_html,
         )
         self._check_language(flags, context=context, translation=translation, require_translation=require_translation)
+        if not flags and require_study_form and context.target_language == "de":
+            from multilang.services.german_study import load_syntax, syntax_issue
+
+            if self._german_syntax is None:
+                self._german_syntax = load_syntax(self.contextual_model_root)
+            if self._german_syntax:
+                issue = syntax_issue(self._german_syntax, display_form, lemma, context.sentence_text,
+                                     definitions_html or "")
+                if issue:
+                    flags.append(ValidationFlag(code=issue, detail="German dependency conflicts with study sense"))
         if require_translation:
             self._check_translation(flags, context=context, display_form=display_form, lemma=lemma)
             if not flags:

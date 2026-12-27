@@ -386,3 +386,134 @@ def test_whitespace_normalized_without_changing_noun_case(first):
         else "Im Schrank liegen viele wertvolle Kostbarkeiten."
     )
     assert "\n" not in (result.alternative or "")
+
+
+@pytest.mark.parametrize(
+    "target,lemma,gloss,text,parse,expected",
+    [
+        (
+            "ward",
+            "werden",
+            "verb: eine Entwicklung durchmachen",
+            "Das Feld ward bestellt.",
+            "Das/DET/det/2 Feld/NOUN/nsubj:pass/4 ward/AUX/aux:pass/4 bestellt/VERB/root/0",
+            "definition_mismatch",
+        ),
+        (
+            "abzuholen",
+            "abholen",
+            "verb: holen",
+            "Er muss mich abzuholen.",
+            "Er/PRON/nsubj/4 muss/AUX/aux/4 mich/PRON/obj/4 abzuholen/VERB/root/0",
+            "grammar_mismatch",
+        ),
+        (
+            "abzuholen",
+            "abholen",
+            "verb: holen",
+            "Er muss versuchen mich abzuholen.",
+            "Er/PRON/nsubj/3 muss/AUX/aux/3 versuchen/VERB/root/0 mich/PRON/obj/5 abzuholen/VERB/xcomp/3",
+            None,
+        ),
+        (
+            "lauschte",
+            "lauschen",
+            "verb: heimlich einem Gespräch folgen",
+            "Sie lauschte dem Rauschen.",
+            "Sie/PRON/nsubj/2 lauschte/VERB/root/0 dem/DET/det/4 Rauschen/NOUN/obl:arg/2",
+            "definition_mismatch",
+        ),
+        (
+            "Räume",
+            "Raum",
+            "noun: geometrische Größe",
+            "Die Räume des Schlosses glänzen.",
+            "Die/DET/det/2 Räume/NOUN/nsubj/5 des/DET/det/4 Schlosses/NOUN/nmod/2 glänzen/VERB/root/0",
+            "definition_mismatch",
+        ),
+        (
+            "untereinander",
+            "untereinander",
+            "adverb: in einer Gruppe aufeinander bezogen",
+            "Die Kinder saßen untereinander.",
+            "Die/DET/det/2 Kinder/NOUN/nsubj/3 saßen/VERB/root/0 untereinander/ADV/advmod/3",
+            "definition_uncertain",
+        ),
+        (
+            "untereinander",
+            "untereinander",
+            "adverb: in einer Gruppe aufeinander bezogen",
+            "Die Kinder halfen untereinander.",
+            "Die/DET/det/2 Kinder/NOUN/nsubj/3 halfen/VERB/root/0 untereinander/ADV/advmod/3",
+            None,
+        ),
+    ],
+)
+def test_german_dependency_scope(monkeypatch, target, lemma, gloss, text, parse, expected):
+    words = []
+    for i, token in enumerate(parse.split(), 1):
+        value, pos, dep, head = token.split("/")
+        start = text.index(value)
+        words.append(
+            SimpleNamespace(
+                id=i,
+                text=value,
+                upos=pos,
+                head=int(head),
+                deprel=dep,
+                start_char=start,
+                end_char=start + len(value),
+                lemma={
+                    "muss": "müssen",
+                    "saßen": "sitzen",
+                    "Hauses": "Haus",
+                    "Schlosses": "Schloß",
+                }.get(value, value),
+            )
+        )
+    monkeypatch.setattr(
+        "multilang.services.german_study.load_syntax",
+        lambda root: lambda sentence: SimpleNamespace(sentences=[SimpleNamespace(words=words)]),
+        raising=False,
+    )
+    flags, checks = validate(target, gloss, text, lemma=lemma)
+    assert flags == ([expected] if expected else [])
+    assert bool(checks) == (expected is None)
+
+
+def test_parser_is_reused_and_no_implicit_download(tmp_path, monkeypatch):
+    from multilang.services import language_models
+    from multilang.services.german_study import load_syntax
+
+    calls = []
+
+    def load(*args, **kwargs):
+        calls.append(args)
+        return lambda text: text
+
+    monkeypatch.setattr(language_models, "load_stanza_pipeline", load)
+    assert not load_syntax(tmp_path) and not calls
+    parser = tmp_path / "de/depparse/combined_nocharlm.pt"
+    parser.parent.mkdir(parents=True)
+    parser.touch()
+    (tmp_path / "de.manifest.json").touch()
+    assert load_syntax(tmp_path)("same") == "same"
+    assert load_syntax(tmp_path)("second") == "second"
+    assert len(calls) == 1
+    parser.write_bytes(b"changed")
+    assert load_syntax(tmp_path)
+    assert len(calls) == 2
+
+
+def test_unavailable_optional_parser_falls_back_without_bypassing_judge(monkeypatch):
+    from multilang.services.german_study import syntax_issue
+
+    def fail(text):
+        raise RuntimeError("offline")
+
+    monkeypatch.setattr("multilang.services.german_study.load_syntax", lambda root: fail)
+    flags, checks = validate("Haus", "noun: Gebäude", "Das Haus steht am Waldrand.")
+    assert not flags and len(checks) == 1
+    assert (
+        syntax_issue(fail, "Haus", "Haus", "Das Haus steht am Waldrand.", "noun: Gebäude") is None
+    )

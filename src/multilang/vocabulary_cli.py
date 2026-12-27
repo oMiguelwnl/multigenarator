@@ -7,7 +7,7 @@ from typing import Annotated
 
 import typer
 
-from multilang.services.language_models import model_status, prepare_model
+from multilang.services.language_models import model_status, prepare_german_syntax, prepare_model
 from multilang.services.vocabulary_preparation import (
     audit_legacy_frequency,
     prepare_vocabulary,
@@ -135,8 +135,16 @@ def create_vocabulary_app(*, settings: Settings | None = None) -> typer.Typer:
         language: str,
         root: Path = Path(".multilang/models/stanza-1.10.0"),
         profile: str | None = None,
+        syntax: bool = False,
     ):
-        _print(prepare_model(language, root, **model_options_for(language, profile)))
+        options = model_options_for(language, profile)
+        if syntax and (language != "de" or options.get("profile", "fast") != "fast"):
+            raise ValueError("syntax requires German fast profile")
+        status = prepare_model(language, root, **options)
+        if syntax:
+            prepare_german_syntax(root)
+            status = {**status, "syntax": True}
+        _print(status)
 
     @cli.command("acquire")
     @_guard

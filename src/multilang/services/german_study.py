@@ -1,6 +1,9 @@
 """Narrow German vocabulary checks. Unrecognized constructions still go to the judge."""
 
 import re
+from functools import lru_cache
+from pathlib import Path
+from threading import RLock
 
 from multilang.domain.highlights import highlight_target_pattern
 from multilang.domain.text_quality import ValidationFlagCode as Code
@@ -188,4 +191,91 @@ def study_issue(form: str, sentence: str, definition: str, *, lemma: str = "") -
             return Code.GRAMMAR_MISMATCH
     if _wrong_sense(word, gloss, left, right):
         return Code.DEFINITION_MISMATCH
+    return None
+
+
+_syntax_lock = RLock()
+
+
+@lru_cache(maxsize=1)
+def _verified_parser(root, state):
+    from multilang.services.language_models import load_stanza_pipeline
+
+    pipeline = load_stanza_pipeline("de", root, german_dependencies=True)
+
+    def parse(text):
+        with _syntax_lock:
+            return pipeline(text)
+
+    return parse
+
+
+def load_syntax(root):
+    """Reuse a verified CPU model across validators without downloading anything."""
+    try:
+        root = Path(root).absolute()
+        parser = root / "de/depparse/combined_nocharlm.pt"
+        if not parser.is_file():
+            return False
+        with _syntax_lock:
+            files = [root / "de.manifest.json", parser, *sorted((root / "de").glob("*/*.pt"))]
+            state = tuple(
+                (p, p.stat().st_size, p.stat().st_mtime_ns, p.stat().st_ino) for p in files
+            )
+            return _verified_parser(root, state)
+    except Exception:
+        # Incompatible optional native packages must not replace the original judge.
+        return False
+
+
+def syntax_issue(pipeline, form: str, lemma: str, text: str, definition: str) -> Code | None:
+    """Bind the target by original offsets. Never infer approval from model output."""
+    target = highlight_target_pattern(form).search(text)
+    if not target:
+        return None
+    try:
+        sentences = pipeline(text).sentences
+    except Exception:
+        return None
+    if len(sentences) != 1:
+        return None
+    words = sentences[0].words
+    matches = [
+        w for w in words if (w.start_char, w.end_char) == target.span() and w.text == target[0]
+    ]
+    if len(matches) != 1:
+        return None
+    token = matches[0]
+    children = [w for w in words if w.head == token.id]
+    head = next((w for w in words if w.id == token.head), None)
+    gloss = definition.lower()
+    if token.upos == "VERB" and _zu_infinitive(form.lower(), lemma.lower()):
+        if any(
+            w.deprel == "aux"
+            and w.lemma in {"müssen", "können", "sollen", "dürfen", "wollen", "werden"}
+            for w in children
+        ):
+            return Code.GRAMMAR_MISMATCH
+    if gloss.startswith(("verb:", "v.")):
+        if token.upos == "NOUN" and any(w.deprel == "det" for w in children):
+            return Code.PART_OF_SPEECH_MISMATCH
+        if token.deprel == "aux:pass" and lemma.lower() == "werden" and "entwicklung" in gloss:
+            return Code.DEFINITION_MISMATCH
+    if lemma.lower() == "lauschen" and "gespräch" in gloss:
+        if any(
+            w.deprel in {"obl:arg", "iobj", "obj"}
+            and w.text.lower() in {"rascheln", "rauschen", "donner", "wind", "musik"}
+            for w in children
+        ):
+            return Code.DEFINITION_MISMATCH
+    if lemma.lower() == "raum" and "geometrisch" in gloss:
+        if any(
+            w.deprel == "nmod"
+            and (w.lemma or "").casefold() in {"haus", "schloss", "wohnung", "gebäude", "hotel"}
+            for w in children
+        ):
+            return Code.DEFINITION_MISMATCH
+    if form.lower() == "untereinander" and "gruppe" in gloss and head and token.deprel == "advmod":
+        if head.lemma in {"sitzen", "stehen", "liegen"}:
+            return Code.DEFINITION_UNCERTAIN
     return None

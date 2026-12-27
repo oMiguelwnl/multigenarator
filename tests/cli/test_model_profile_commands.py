@@ -195,3 +195,16 @@ def test_qualification_observations_use_selected_model(tmp_path, monkeypatch, co
     )
     assert result.exit_code == 0, result.output
     assert calls[0].get("model_profiles") == {"en": "balanced"}
+
+
+def test_syntax_preparation_explicit_and_scoped(tmp_path, monkeypatch):
+    from multilang import vocabulary_cli
+
+    calls = []
+    monkeypatch.setattr(vocabulary_cli, "prepare_model", lambda *a, **kw: {"available": True})
+    monkeypatch.setattr(vocabulary_cli, "prepare_german_syntax", calls.append, raising=False)
+    app = create_vocabulary_app(settings=Settings(_env_file=None))
+    for language, code in [("de", 0), ("en", 1)]:
+        result = CliRunner().invoke(app, ["prepare-model", language, "--root", str(tmp_path), "--syntax"])
+        assert result.exit_code == code, result.output
+    assert calls == [tmp_path]
