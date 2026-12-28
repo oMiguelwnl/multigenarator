@@ -24,6 +24,7 @@ from multilang.services.ingest_lexical_items import IngestLexicalItemsService
 from multilang.services.job_summary import JobSummaryBuilder
 from multilang.services.rate_limit import SimpleRateLimiter
 from multilang.settings import Settings
+from multilang.studio.codex import completion_batch
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,6 +150,7 @@ def register_commands(cli: typer.Typer, dependencies: Dependencies) -> None:
         )
 
     @cli.command("generate")
+    @completion_batch()
     def generate(
         language: Annotated[
             SupportedLanguage,
@@ -477,6 +479,7 @@ def register_commands(cli: typer.Typer, dependencies: Dependencies) -> None:
             typer.echo(f"generation_report_md={result.report_markdown_path}")
 
     @cli.command("repair-text")
+    @completion_batch()
     def repair_text(
         job_id: Annotated[str, typer.Option("--job-id", help="Persisted job id to repair.")],
         max_items: Annotated[int | None, typer.Option("--max-items", min=1, help="Maximum review rows to repair.")] = None,

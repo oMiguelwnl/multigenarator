@@ -8,7 +8,10 @@ import os
 import platform
 import shutil
 import subprocess
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
+from time import perf_counter
 
 
 def command() -> list[str]:
@@ -267,17 +270,66 @@ class CodexBridge:
             raise
 
 
+class _CompletionBatch:
+    """One serial CLI invocation. Only the transport survives between prompts."""
+
+    def __init__(self):
+        self.runner = asyncio.Runner()
+        self.bridge: CodexBridge | None = None
+        self.connections = 0
+        self.start_seconds = 0.0
+
+    async def disconnect(self):
+        bridge, self.bridge = self.bridge, None
+        if bridge is not None:
+            await bridge.close()
+
+    async def complete(self, home: Path, model: str, messages: list[dict]):
+        try:
+            if self.bridge is None or self.bridge.home != home.resolve():
+                await self.disconnect()
+                self.bridge = CodexBridge(home)
+                started = perf_counter()
+                await self.bridge.start()
+                self.start_seconds += perf_counter() - started
+                self.connections += 1
+            return await self.bridge.complete(model=model, messages=messages)
+        except BaseException:
+            await self.disconnect()
+            raise
+
+
+_batch: ContextVar[_CompletionBatch | None] = ContextVar("codex_batch", default=None)
+
+
+@contextmanager
+def completion_batch():
+    batch = _CompletionBatch()
+    token = _batch.set(batch)
+    try:
+        yield batch
+    finally:
+        _batch.reset(token)
+        try:
+            if batch.bridge is not None:
+                batch.runner.run(batch.disconnect())
+        finally:
+            batch.runner.close()
+
+
 def completion_for(settings):
     def completion(**kwargs):
         network_allowed()
 
-        async def run():
-            bridge = CodexBridge(settings.studio_codex_home)
-            try:
-                return await bridge.complete(model=kwargs["model"], messages=kwargs["messages"])
-            finally:
-                await bridge.close()
+        def run(batch):
+            return batch.runner.run(batch.complete(
+                settings.studio_codex_home, kwargs["model"], kwargs["messages"]
+            ))
 
-        return asyncio.run(run())
+        current = _batch.get()
+        if current is not None:
+            return run(current)
+        with completion_batch() as single:
+            return run(single)
 
     return completion

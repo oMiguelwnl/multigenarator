@@ -68,3 +68,13 @@ Escopo offline. Verificar contrastes de sentido em alemão, preservar IPA lexica
 - Ruff nos arquivos alterados passou. npm --prefix frontend test passou 33. npm --prefix frontend run build passou com alerta de tamanho. Sem chamadas reais de geração ou autenticação.
 - Evidência local em de100-v6/consolidacao. 137 exemplos embaralhados, triagem provisória de 37 edições (6 correções prováveis, 4 incertas, 27 editoriais) e 63 controles. IPA de 100 formas, 11 com variantes lexicais, 1 coincidência literal com gruut. Diferenças de convenção não provam erro. A exigência de confirmação pode aumentar a revisão em todos os fluxos alemães que usam o adaptador.
 - Pendências de aceite: revisão independente de sentido e IPA, amostra reservada, suíte global, confirmação do modelo na conta, validação real por idioma, áudio e importação após aprovação. Sem publicação ou integração.
+
+## 28/12/2026 · Reutilização de conexão, base 893f7da
+
+Escopo de generate e repair-text no Studio/CLI. Uma ponte por lote serial e diretório Codex. Manter login e catálogo por chamada, uma conversa efêmera por solicitação, encerrar no fim e descartar conexões com falha sem repetir requisição. A API do Gemini mantém o fluxo existente.
+
+- Dois testes novos falharam antes da implementação. Windows, ambiente .venv-studio-win, PYTHONPATH=src, MULTILANG_STUDIO_CONNECTIONS_ENABLED=0.
+  python -m pytest -q --tb=short tests/services/test_studio_connections.py tests/services/test_provider_text_adapters.py tests/cli/test_generate_command.py tests/cli/test_generate_webdav_highlights_command.py tests/services/test_generate_text_items.py tests/services/test_studio_productions.py
+  141 passaram em 46,54 s. Ruff nos três arquivos Python alterados e git diff --check passaram.
+- Medição isolada, python .multilang/stdio_bench.py com .multilang/stdio_fixture.py local substituindo o executável por Python sem rede. Uma sequência de 203 solicitações por configuração. Sem lote, 203 processos em 13,003 s, mediana 63,50 ms, p95 70,09 ms. Com lote, um processo em 0,191 s, mediana 0,60 ms, p95 0,96 ms. Esse teste mede transporte local simulado. Não estima o tempo real do Codex ou da inferência.
+- Pendência de validação externa. Repetir a amostra com o mesmo modelo e parâmetros, comparar latência, erros, aprovações e tempo de inicialização. Comparador separado em output/reports/musgrave-292c6d9/de100-luna-batch/benchmark.py. Baseline de 949,74 s intacta. Não houve nova geração ou síntese. O catálogo do OpenRouter confirmou google/gemini-2.5-flash-lite, salvo como seleção local.

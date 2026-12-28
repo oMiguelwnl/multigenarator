@@ -413,6 +413,86 @@ def test_codex_offline_guard_prevents_process_start(monkeypatch, tmp_path):
         asyncio.run(CodexBridge(tmp_path).start())
 
 
+def test_codex_batch_reuses_process_but_not_context(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from multilang.studio import codex
+
+    calls = []
+
+    class Bridge(codex.CodexBridge):
+        async def start(self):
+            pass
+
+        async def rpc(self, method, params=None):
+            calls.append((self, method))
+            if method == "account/read":
+                return {"account": {"type": "chatgpt"}}
+            if method == "model/list":
+                return {"data": [{"model": "luna"}]}
+            if method == "thread/start":
+                assert params["ephemeral"]
+                return {"thread": {"id": str(len(calls))}}
+            assert method == "turn/start"
+            thread = params["threadId"]
+            self.events.put_nowait({"method": "item/completed", "params": {
+                "threadId": thread, "item": {"type": "agentMessage", "text": "{}"}}})
+            self.events.put_nowait({"method": "turn/completed", "params": {
+                "threadId": thread, "turn": {"status": "completed"}}})
+            return {"turn": {"id": thread}}
+
+        async def close(self):
+            calls.append((self, "close"))
+
+    monkeypatch.setattr(codex, "network_allowed", lambda: None)
+    monkeypatch.setattr(codex, "CodexBridge", Bridge)
+    complete = codex.completion_for(SimpleNamespace(studio_codex_home=tmp_path))
+    with codex.completion_batch() as batch:
+        for _ in range(203):
+            complete(model="luna", messages=[])
+    assert len({id(b) for b, _ in calls}) == 1
+    assert [m for _, m in calls] == [
+        "account/read", "model/list", "thread/start", "turn/start"
+    ] * 203 + ["close"]
+    assert batch.connections == 1
+    assert batch.start_seconds >= 0
+    complete(model="luna", messages=[])
+    assert calls[-1][0] is not calls[0][0]
+    assert calls[-1][1] == "close"
+
+
+def test_codex_batch_discards_failed_connection_without_replay(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from multilang.studio import codex
+
+    events = []
+
+    class Bridge(codex.CodexBridge):
+        async def start(self):
+            pass
+
+        async def complete(self, **kwargs):
+            events.append("call")
+            if len(events) == 1:
+                raise RuntimeError("expired")
+            return {}
+
+        async def close(self):
+            events.append("close")
+
+    monkeypatch.setattr(codex, "network_allowed", lambda: None)
+    monkeypatch.setattr(codex, "CodexBridge", Bridge)
+    complete = codex.completion_for(SimpleNamespace(studio_codex_home=tmp_path))
+    with codex.completion_batch() as batch:
+        with pytest.raises(RuntimeError, match="expired"):
+            complete(model="luna", messages=[])
+        assert events == ["call", "close"]
+        complete(model="luna", messages=[])
+    assert events == ["call", "close", "call", "close"]
+    assert batch.connections == 2
+
+
 def test_luna_api_parameters_and_output_cap(monkeypatch, tmp_path):
     from multilang.services import provider_text_adapters as adapters
     from multilang.settings import Settings
