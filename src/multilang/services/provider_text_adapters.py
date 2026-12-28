@@ -661,6 +661,11 @@ def _sentence_prompt(request: SentenceGenerationRequest, settings: Settings | No
                 data,
             ]
         hint = construction_hint(request.display_form, request.lemma, definition)
+        if (not hint and definition.lower().startswith(("verb:", "v."))
+                and request.display_form.lower() == request.lemma.lower()
+                and request.lemma.lower().endswith(("en", "eln", "ern"))):
+            hint = ("Nutze ein Modalverb mit dem unveränderten Infinitiv am Satzende. "
+                    "Füge keine Verbpartikel hinzu.")
         if hint:
             lines.append(hint)
         if request.repair_context and settings and (settings.highlight_de_targeted_repair or hint):

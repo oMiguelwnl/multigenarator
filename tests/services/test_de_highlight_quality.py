@@ -447,6 +447,24 @@ def test_whitespace_normalized_without_changing_noun_case(first):
             "Die/DET/det/2 Kinder/NOUN/nsubj/3 halfen/VERB/root/0 untereinander/ADV/advmod/3",
             None,
         ),
+        (
+            "tauschen", "tauschen", "verb: Etwas gegen etwas anderes geben",
+            "Wir tauschen die Bücher heute ein.",
+            "Wir/PRON/nsubj/2 tauschen/VERB/root/0 Bücher/NOUN/obj/2 ein/ADP/compound:prt/2",
+            "missing_target_lemma",
+        ),
+        (
+            "tauschen", "tauschen", "verb: Etwas gegen etwas anderes geben",
+            "Wir tauschen ein Buch gegen zwei Hefte.",
+            "Wir/PRON/nsubj/2 tauschen/VERB/root/0 ein/DET/det/4 Buch/NOUN/obj/2",
+            None,
+        ),
+        (
+            "steht", "aufstehen", "verb: Sich erheben",
+            "Er steht morgens sehr früh auf.",
+            "Er/PRON/nsubj/2 steht/VERB/root/0 auf/ADP/compound:prt/2",
+            None,
+        ),
     ],
 )
 def test_german_dependency_scope(monkeypatch, target, lemma, gloss, text, parse, expected):
@@ -534,3 +552,52 @@ def test_everyday_sense_contrasts(word, gloss, bad, good):
 def test_computer_connection_is_valid_for_a_data_link():
     assert validate("anschließen","verb: mit einem Computer verbinden",
                     "Wir müssen den Drucker an den Computer anschließen.")[1]
+
+
+def test_german_highlight_does_not_inherit_lemma_pronunciation():
+    record = LexicalRecord(term="günstig", display_form="günstig", lemma="günstig",
+                           part_of_speech="adjective", definition_language="de",
+                           definitions=["Preiswert"], ipa="/ˈɡʏnstɪç/")
+    service = LexicalGroundingService(SimpleNamespace(lookup=lambda **kw: record))
+    def ground(form):
+        return service.ground_highlight_candidate(
+            language=SupportedLanguage.DE,
+            candidate=SimpleNamespace(item_key="highlight-vocabulary-de-123",
+                                      display_form=form, lemma_key="günstig"))
+    different = ground("günstiger")
+    assert different.display_form == "günstiger"
+    assert different.ipa is None and not different.provenance.pronunciation.authoritative
+    assert different.warning_code == "pronunciation_review_required"
+    assert ground("günstig").ipa == record.ipa == "/ˈɡʏnstɪç/"
+
+
+@pytest.mark.parametrize(("form", "lemma", "definition", "expected"), [
+    ("günstiger", "günstig", "adjective: Preiswerter als etwas anderes", "Komparativ"),
+    ("braten", "braten", "verb: In heißem Fett garen", "Infinitiv am Satzende"),
+    ("tauschen", "tauschen", "verb: Etwas gegen etwas anderes geben", "Verbpartikel"),
+])
+def test_german_form_prompt(form, lemma, definition, expected):
+    from multilang.services.provider_text_adapters import _sentence_prompt
+    from multilang.services.text_generation import SentenceGenerationRequest
+
+    prompt = _sentence_prompt(SentenceGenerationRequest(
+        target_language="de", translation_target_language="de", source_type="kindle-highlights",
+        require_study_form=True, display_form=form, lemma=lemma, definitions_html=definition))
+    assert expected in prompt
+    if form == "günstiger":
+        assert "männlichen Nomen" not in prompt
+
+
+def test_exact_highlight_record_preferred_over_base_form():
+    base = LexicalRecord(term="braten", display_form="braten", lemma="braten",
+                         part_of_speech="verb", definition_language="de",
+                         definitions=["In Fett garen"], ipa="/ˈbʁaːtn̩/")
+    exact = base.model_copy(update={"term": "brät", "display_form": "brät", "ipa": "/bʁɛːt/"})
+    service = LexicalGroundingService(SimpleNamespace(
+        lookup=lambda **kw: exact if kw["term"] == "brät" else base))
+    result = service.ground_highlight_candidate(
+        language=SupportedLanguage.DE,
+        candidate=SimpleNamespace(item_key="highlight-vocabulary-de-123",
+                                  display_form="brät", lemma_key="braten"))
+    assert result.display_form == "brät" and result.ipa == exact.ipa
+    assert result.provenance.pronunciation.authoritative

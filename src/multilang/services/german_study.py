@@ -85,6 +85,8 @@ def construction_hint(form: str, lemma: str, definition: str) -> str:
         if word.endswith("es"):
             return "Nutze ein mit einem passenden sächlichen Nomen im Nominativ."
         if word.endswith("er"):
+            if re.search(r"\b\w+er als\b", definition.lower()):
+                return "Nutze den Komparativ nach sein mit einem Vergleich mit als, ohne weitere Endung."
             return "Nutze ein mit einem passenden männlichen Nomen im Nominativ."
     return ""
 
@@ -270,6 +272,10 @@ def syntax_issue(pipeline, form: str, lemma: str, text: str, definition: str) ->
         ):
             return Code.GRAMMAR_MISMATCH
     if gloss.startswith(("verb:", "v.")):
+        if token.upos == "VERB" and lemma:
+            for child in children:
+                if child.deprel == "compound:prt" and not lemma.lower().startswith(child.text.lower()):
+                    return Code.MISSING_TARGET_LEMMA
         if token.upos == "NOUN" and any(w.deprel == "det" for w in children):
             return Code.PART_OF_SPEECH_MISMATCH
         if token.deprel == "aux:pass" and lemma.lower() == "werden" and "entwicklung" in gloss:

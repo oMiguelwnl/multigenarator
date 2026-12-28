@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from html import escape
 from pathlib import Path
 from typing import Literal, Protocol, Self
+from unicodedata import normalize
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -857,10 +858,25 @@ class LexicalGroundingService:
             record = next(iter(matches.values())) if len(matches) == 1 else None
         else:
             record = self._lookup_record(language=language, term=candidate.lemma_key)
+        german_word = (language is SupportedLanguage.DE
+                       and getattr(candidate, "item_key", "").startswith("highlight-vocabulary-de-"))
+        missing_form = False
+        if german_word:
+            form = normalize("NFC", candidate.display_form.strip())
+            if record is None or normalize("NFC", record.display_form.strip()) != form:
+                exact = (self._lookup_record(language=language, term=form)
+                         if form != candidate.lemma_key else None)
+                if (exact is not None and normalize("NFC", exact.display_form.strip()) == form
+                        and (record is None or (exact.lemma, exact.part_of_speech, exact.sense_id)
+                             == (record.lemma, record.part_of_speech, record.sense_id))):
+                    record = exact
+                elif record is not None:
+                    # A lemma gloss can be reused, its pronunciation cannot.
+                    missing_form = True
+                    record = record.model_copy(update={"display_form": form, "ipa": None})
         conflict = False
         corrected = False
-        if (record is not None and language is SupportedLanguage.DE
-                and getattr(candidate, "item_key", "").startswith("highlight-vocabulary-de-")
+        if (record is not None and german_word
                 and record.definition_language == "de" and not record.definition_senses):
             from multilang.services.german_study import GLOSS_FIXES
 
@@ -897,6 +913,8 @@ class LexicalGroundingService:
         )
         if corrected:
             grounded.provenance.notes.append("de_gloss_correction=v1")
+        if missing_form:
+            grounded.provenance.notes.append("de_form_ipa_missing")
         if evidence is not None:
             grounded = grounded.model_copy(update={
                 "lemma_key": candidate.lemma_key, "spoken_form": evidence.reading,
