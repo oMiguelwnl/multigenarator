@@ -1,7 +1,6 @@
 """An additive overlay validates provenance, never semantic equivalence."""
 
 import copy
-import fcntl
 import hashlib
 import importlib
 import importlib.util
@@ -12,6 +11,11 @@ import sys
 from pathlib import Path
 
 import pytest
+
+try:
+    import fcntl
+except ModuleNotFoundError:
+    pytest.skip("Requires POSIX file locks", allow_module_level=True)
 
 from multilang.domain.lexical_identity import canonical_sha256
 from multilang.services import korean_registry_review as base

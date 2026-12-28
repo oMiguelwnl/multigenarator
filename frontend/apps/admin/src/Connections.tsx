@@ -1,3 +1,4 @@
+import { matchesModelFilter } from './model-filter';
 import { studioApi as api } from './studio-api';
 import { useEffect, useRef, useState } from 'react';
 import { SecretField } from './SecretField';
@@ -158,7 +159,7 @@ export function Connections() {
       <div className="connection-save"><p className="field-note">Chaves criptografadas para seu usuário do Windows. Campos vazios preservam as chaves salvas. A verificação consulta apenas metadados, sem gerar cartões ou áudio.</p><button className="button primary" disabled={locked || !dirty}>{busy ? 'Aguarde…' : 'Salvar configurações'}</button></div>
     </form>
     {verification && <ConnectionDialog title={verification.outcome === 'success' ? 'Conexão verificada' : 'Falha na conexão'} tone={verification.outcome} onClose={() => setVerification(null)}><p>{verification.message}</p></ConnectionDialog>}
-    {modelPickerOpen && <ModelPicker models={models} loading={modelLoading} error={modelError} selected={config.model} onRetry={() => void loadModels()} onClose={() => setModelPickerOpen(false)} onSelect={model => {
+    {modelPickerOpen && <ModelPicker key={config.transport} transport={config.transport} models={models} loading={modelLoading} error={modelError} selected={config.model} onRetry={() => void loadModels()} onClose={() => setModelPickerOpen(false)} onSelect={model => {
       setConfig(previous => ({ ...previous, model: model.id })); setDirty(true); setModelPickerOpen(false);
       setMessage(`Modelo ${model.id} selecionado. Salve as configurações para usar na próxima produção.`);
     }}/>}
@@ -169,11 +170,19 @@ function KeyActions({ name, provider, configured, hasPendingKey, hasAdditional, 
   return <div className="connection-actions"><button type="button" className="button secondary" disabled={!configured && !hasPendingKey && !hasAdditional} onClick={() => void verifyConnection(provider)}>Verificar conexão</button><button type="button" className="text-button" disabled={!configured || dirty} onClick={() => void action(async () => { setConfig(await api(`keys/${name}`, 'DELETE')); setMessage('Credencial removida do cofre local.'); })}>Remover credencial</button></div>;
 }
 
-function ModelPicker({ models, loading, error, selected, onRetry, onClose, onSelect }: { models: Model[]; loading: boolean; error: string; selected: string; onRetry: () => void; onClose: () => void; onSelect: (model: Model) => void }) {
+function ModelPicker({ transport, models, loading, error, selected, onRetry, onClose, onSelect }: { transport: Configuration['transport']; models: Model[]; loading: boolean; error: string; selected: string; onRetry: () => void; onClose: () => void; onSelect: (model: Model) => void }) {
   const [query, setQuery] = useState('');
-  const filtered = models.filter(model => `${model.name} ${model.id}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+  const [restricted, setRestricted] = useState(false);
+  const filtered = models.filter(model => (!restricted || matchesModelFilter(transport, model.id))
+    && `${model.name} ${model.id}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   return <ConnectionDialog title="Modelos disponíveis" onClose={onClose}>
     <p className="field-note">Escolha um modelo de texto da conexão atual. Depois, salve as configurações para usá-lo.</p>
+    {transport !== 'api' && <button type="button" className="button secondary" aria-pressed={restricted} onClick={() => setRestricted(!restricted)}>
+      {restricted ? '✓ ' : ''}{transport === 'codex' ? 'Somente Luna' : 'Somente gratuitos'}
+    </button>}
+    {transport !== 'api' && <p className="field-note">{transport === 'codex'
+      ? 'A disponibilidade e os limites dependem da conta ChatGPT conectada.'
+      : 'O filtro mostra IDs :free e openrouter/free. A chave continua obrigatória e há limites de uso.'}</p>}
     <div className="model-picker-toolbar"><input type="search" autoFocus placeholder="Buscar modelo" aria-label="Buscar modelo" value={query} onChange={event => setQuery(event.target.value)}/><button type="button" className="button secondary" disabled={loading} onClick={onRetry}>Atualizar</button></div>
     {loading ? <p role="status">Consultando modelos…</p> : error ? <p role="alert">{error}</p> : filtered.length ? <div className="model-picker-list">{filtered.map(model => <button type="button" className="model-picker-item" key={model.id} aria-current={model.id === selected ? 'true' : undefined} aria-label={`${model.name} (${model.id})`} onClick={() => onSelect(model)}><strong>{model.name}</strong><small>{model.id}</small></button>)}</div> : <p>{models.length ? 'Nenhum modelo corresponde à busca.' : 'Nenhum modelo disponível nesta conexão.'}</p>}
   </ConnectionDialog>;

@@ -1,6 +1,6 @@
 """Synthetic 22-language workload proves software scale, not linguistic approval."""
 
-import resource
+import sys
 from time import perf_counter
 
 import pytest
@@ -117,4 +117,7 @@ def test_66000_identities_and_forms_have_deterministic_independent_language_rank
     assert len(manifests) == 22
     # Generous regression bounds accommodate shared CI runners and instrumentation.
     assert perf_counter() - started < 300
-    assert resource.getrusage(resource.RUSAGE_SELF).ru_maxrss < 2_000_000  # Linux KiB, < 2 GiB
+    if sys.platform == "linux":
+        import resource
+
+        assert resource.getrusage(resource.RUSAGE_SELF).ru_maxrss < 2_000_000  # Linux KiB, < 2 GiB

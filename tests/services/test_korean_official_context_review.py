@@ -1,7 +1,6 @@
 """Synthetic-only official context contract: source data cannot authorize decisions."""
 
 import copy
-import fcntl
 import hashlib
 import importlib
 import importlib.util
@@ -11,6 +10,11 @@ import zipfile
 from pathlib import Path
 
 import pytest
+
+try:
+    import fcntl
+except ModuleNotFoundError:
+    pytest.skip("Requires POSIX file locks", allow_module_level=True)
 
 
 def service():

@@ -2,6 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { modelCost, repairProduction, startProduction, updateCandidates } from './production-api.ts';
 import { productionResult } from './result-api.ts';
+import { matchesModelFilter } from './model-filter.ts';
+
+test('provider filters depend on catalog IDs, never on display names', () => {
+  assert.ok(matchesModelFilter('openrouter', 'vendor/model:free'));
+  assert.ok(matchesModelFilter('openrouter', 'openrouter/free'));
+  assert.ok(!matchesModelFilter('openrouter', 'vendor/free-model'));
+  assert.ok(!matchesModelFilter('openrouter', 'vendor/model:free:paid'));
+  assert.ok(matchesModelFilter('codex', 'gpt-6-luna'));
+  assert.ok(matchesModelFilter('codex', 'gpt-5.6-luna'));
+  assert.ok(!matchesModelFilter('codex', 'vendor/luna'));
+});
 
 Object.defineProperty(globalThis, 'location', { value: new URL('http://127.0.0.1/') });
 function recordRequests(t) {

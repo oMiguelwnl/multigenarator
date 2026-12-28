@@ -753,7 +753,7 @@ class TextGenerationService:
         if request.source_type == "kindle-highlights":
             prompt_version += "/highlight-short-sentence-v1"
             if request.require_study_form:
-                prompt_version += "/de-surface-v8/" + getattr(self._sentence_adapter, "highlight_strategy", "single")
+                prompt_version += "/de-surface-v9/" + getattr(self._sentence_adapter, "highlight_strategy", "single")
                 prompt_version += getattr(self._sentence_adapter, "study_cache_suffix", "")
         elif request.source_type == "word-list":
             prompt_version += "/word-list-short-sentence-v1"

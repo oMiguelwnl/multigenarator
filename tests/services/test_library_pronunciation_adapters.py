@@ -152,3 +152,32 @@ def test_fallback_adapter_uses_later_adapter_after_failure() -> None:
 def test_fallback_adapter_rejects_empty_adapter_list() -> None:
     with pytest.raises(ValueError, match="at least one"):
         FallbackPronunciationAdapter([])
+
+
+def test_german_gruut_only_is_not_authoritative():
+    calls = []
+    adapter = LibraryPronunciationAdapter(resolvers=[resolver("gruut", {"de":"de-de"}, calls, "kʁɔɔʏ̯tsʊŋ")])
+    req = make_request("de").model_copy(update={"display_form":"Kreuzung","lemma":"Kreuzung"})
+    result = adapter.generate_pronunciation(req)
+    assert result.uncertainty_notes and result.spoken_form == "Kreuzung"
+
+
+def test_german_gruut_can_be_corroborated_by_independent_engine():
+    calls = []
+    adapter = LibraryPronunciationAdapter(resolvers=[
+        resolver("gruut", {"de":"de-de"}, calls, "haʊs"),
+        resolver("phonemizer-espeak", {"de":"de"}, calls, "haʊs"),
+    ])
+    result = adapter.generate_pronunciation(make_request("de").model_copy(update={"display_form":"Haus","lemma":"Haus"}))
+    assert not result.uncertainty_notes and len(calls)==2
+
+
+def test_german_conflict_requires_review_even_when_two_engines_agree():
+    calls = []
+    adapter = LibraryPronunciationAdapter(resolvers=[
+        resolver("gruut", {"de": "de-de"}, calls, "haʊs"),
+        resolver("phonemizer-espeak", {"de": "de"}, calls, "haʊs"),
+        resolver("epitran", {"de": "deu-Latn"}, calls, "huːs"),
+    ])
+    result = adapter.generate_pronunciation(make_request("de"))
+    assert result.uncertainty_notes == ["German IPA sources disagree"]

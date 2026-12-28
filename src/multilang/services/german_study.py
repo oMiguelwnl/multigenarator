@@ -33,6 +33,9 @@ _HINTS = {
 }
 
 _SENSE_HINTS = {
+    "fror": ("kälte leiden", "Eine Person spürt Kälte. Keine Zustandsänderung von Wasser."),
+    "anschließen": ("stromquelle", "Zeige die Stromversorgung, etwa über eine Steckdose."),
+    "erreichte": ("ziel ankommen", "Zeige die Ankunft an einem konkreten Ort."),
     "treten": ("fußsohle", "Nutze den Infinitiv nach einem Modalverb, mit einer Fläche als Ziel."),
     "angetan": ("berührt", "Die beeindruckte Person ist Subjekt. Verwende von mit Dativ."),
     "daran": ("berührung", "Zeige körperlichen Kontakt mit einem zuvor genannten Gegenstand."),
@@ -87,6 +90,16 @@ def construction_hint(form: str, lemma: str, definition: str) -> str:
 
 
 def _wrong_sense(word: str, gloss: str, left: str, right: str) -> bool:
+    if word == "fror":
+        if "kälte leiden" in gloss:
+            return right.startswith(" zu eis") or left.endswith(("das wasser", "der see"))
+        if "zu eis werden" in gloss:
+            return right.startswith(" vor kälte")
+    if word == "anschließen" and "stromquelle" in gloss:
+        return bool(re.search(r"\b(?:an den|am) (?:computer|rechner|laptop)$", left)
+                    and "strom" not in left)
+    if word == "erreichte" and "ziel ankommen" in gloss:
+        return bool(re.match(r" das (?:halb|viertel)?finale\b", right))
     if word == "daran" and "berührung" in gloss:
         return bool(
             re.search(r"\b(?:dachte|dachten|denke|denkt|erinnerte sich|erinnert sich)$", left)

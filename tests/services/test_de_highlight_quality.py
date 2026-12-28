@@ -517,3 +517,20 @@ def test_unavailable_optional_parser_falls_back_without_bypassing_judge(monkeypa
     assert (
         syntax_issue(fail, "Haus", "Haus", "Das Haus steht am Waldrand.", "noun: Gebäude") is None
     )
+
+
+@pytest.mark.parametrize(("word", "gloss", "bad", "good"), [
+    ("fror", "verb: Unter Kälte leiden", "Das Wasser fror zu Eis.", "Ohne Mantel fror der Wanderer am Bahnhof."),
+    ("fror", "verb: zu Eis werden", "Ich fror vor Kälte.", "Das Wasser fror zu Eis."),
+    ("anschließen", "verb: Ein Gerät mit einer Stromquelle verbinden", "Wir müssen den Drucker an den Computer anschließen.", "Wir müssen den Herd ans Stromnetz anschließen."),
+    ("erreichte", "verb: An einem Ziel ankommen", "Das Team erreichte das Finale mit Bravour.", "Der Zug erreichte den Bahnhof um fünf Uhr."),
+])
+def test_everyday_sense_contrasts(word, gloss, bad, good):
+    flags, checks = validate(word, gloss, bad)
+    assert "definition_mismatch" in flags and not checks
+    assert validate(word, gloss, good)[1]
+
+
+def test_computer_connection_is_valid_for_a_data_link():
+    assert validate("anschließen","verb: mit einem Computer verbinden",
+                    "Wir müssen den Drucker an den Computer anschließen.")[1]

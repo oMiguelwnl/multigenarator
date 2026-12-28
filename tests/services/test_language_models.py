@@ -147,7 +147,12 @@ def test_model_download_preflight_rejects_nested_symlinks(tmp_path, monkeypatch,
     outside.mkdir()
     target = root/relative
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.symlink_to(outside, target_is_directory=True)
+    try:
+        target.symlink_to(outside, target_is_directory=True)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows requires symlink privilege")
+        raise
     processors = {name: 'test' for name in ['tokenize', 'pos', 'lemma']}
     entry = {'packages': {'default': processors},
              **{name: {'test': {'md5': 'a'*32}} for name in processors}}
@@ -160,3 +165,12 @@ def test_model_download_preflight_rejects_nested_symlinks(tmp_path, monkeypatch,
         language_models.prepare_model('en', root)
     assert not called
     assert not list(outside.iterdir())
+
+
+def test_model_preflight_rejects_directory_junction(tmp_path, monkeypatch):
+    from multilang.services.language_models import _plain_path
+
+    target = tmp_path / "de"
+    monkeypatch.setattr(type(target), "is_junction", lambda path: path == target)
+    with pytest.raises(ValueError, match="junction"):
+        _plain_path(target / "pos" / "model.pt")

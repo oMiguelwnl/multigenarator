@@ -235,7 +235,8 @@ def apply_connections(settings):
     uses_codex = config.transport == "codex"
     uses_openrouter = config.transport == "openrouter"
     model = config.model
-    if uses_openrouter and not model.startswith("openrouter/"):
+    # LiteLLM consumes the first prefix. The router's own catalog ID includes it too.
+    if uses_openrouter and (model == "openrouter/free" or not model.startswith("openrouter/")):
         model = f"openrouter/{model}"
     elif not uses_codex and not uses_openrouter:
         model = f"openai/{model}"

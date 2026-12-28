@@ -146,6 +146,10 @@ def test_settings_opt_in_and_secret_removal(tmp_path):
     assert routed.text_generation_model == "openrouter/anthropic/claude-sonnet-4"
     assert routed.openrouter_api_key == "test-openrouter"
     assert routed.openai_api_key is None
+    for catalog_id in ("openrouter/free", "vendor/model:free"):
+        store.save(ConnectionConfig(transport="openrouter", model=catalog_id))
+        free = Settings(_env_file=None, studio_connections_enabled=True, studio_connections_path=path)
+        assert free.text_generation_model == f"openrouter/{catalog_id}"
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows credential protection")

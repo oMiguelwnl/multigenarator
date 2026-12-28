@@ -86,8 +86,8 @@ def stanza_processors(registry: dict, language: str, *, profile: str = "fast") -
 
 def _plain_path(path: Path) -> Path:
     path = Path(path).absolute()
-    if any(item.is_symlink() for item in (path, *path.parents)):
-        raise ValueError("model path must not contain symlinks")
+    if any(item.is_symlink() or item.is_junction() for item in (path, *path.parents)):
+        raise ValueError("model path must not contain symlinks or junctions")
     return path
 
 

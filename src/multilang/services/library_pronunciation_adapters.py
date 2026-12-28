@@ -6,7 +6,9 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
+from unicodedata import normalize
 
+from multilang.services.pronunciation_validation import is_usable_ipa
 from multilang.services.provider_pronunciation_adapters import (
     PronunciationGenerationRequest,
     PronunciationGenerationResult,
@@ -93,6 +95,7 @@ class LibraryPronunciationAdapter:
 
     def generate_pronunciation(self, request: PronunciationGenerationRequest) -> PronunciationGenerationResult:
         attempted: list[str] = []
+        german: dict[str, PronunciationGenerationResult] = {}
         for resolver, library_language_code in self._ordered_resolvers(request.target_language):
             attempted.append(resolver.name)
             try:
@@ -101,7 +104,7 @@ class LibraryPronunciationAdapter:
                 continue
             if not ipa:
                 continue
-            return PronunciationGenerationResult(
+            result = PronunciationGenerationResult(
                 ipa=ipa,
                 spoken_form=request.display_form,
                 uncertainty_notes=[],
@@ -109,9 +112,26 @@ class LibraryPronunciationAdapter:
                     "source": "library-pronunciation-generator",
                     "provider": resolver.name,
                     "language_code": library_language_code,
-                    "attempted_providers": attempted,
+                    "attempted_providers": attempted.copy(),
                 },
             )
+            if request.target_language != "de":
+                return result
+            if not is_usable_ipa(ipa):
+                continue
+            key = normalize("NFC", ipa[1:-1])
+            previous = german.get(key)
+            if previous and previous.provenance["provider"] != resolver.name:
+                result.provenance["corroborated_by"] = previous.provenance["provider"]
+            german[key] = result
+        if german:
+            candidate = next(iter(german.values()))
+            candidate.provenance["attempted_providers"] = attempted
+            if len(german) == 1 and "corroborated_by" in candidate.provenance:
+                return candidate
+            return candidate.model_copy(update={"uncertainty_notes": [
+                "German IPA sources disagree" if len(german) > 1 else "German IPA requires corroboration"
+            ]})
         raise ValueError("no library pronunciation resolver returned IPA")
 
     def resolver_names_for_language(self, language_code: str) -> list[str]:

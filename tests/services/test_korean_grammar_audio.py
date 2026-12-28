@@ -6,6 +6,11 @@ from types import SimpleNamespace
 
 import pytest
 
+try:
+    import fcntl  # noqa: F401
+except ModuleNotFoundError:
+    pytest.skip("Requires POSIX file locks", allow_module_level=True)
+
 from multilang.domain.audio import AudioProvider
 from multilang.domain.korean import canonical_json_sha256
 from multilang.domain.korean_provider import (
