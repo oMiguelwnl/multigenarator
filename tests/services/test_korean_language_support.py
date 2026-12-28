@@ -38,10 +38,6 @@ ALLOWED_KOREAN_PROVIDER_LOCALE_LITERALS: frozenset[tuple[str, str]] = frozenset(
         ("scripts/build_korean_foundation_media.py", '"locale": "ko-KR",'),
         ("scripts/build_korean_foundation_media.py", 'locale="ko-KR",'),
         ("src/multilang/services/ai_acoustic_review.py", 'locale: Literal["ko-KR"]'),
-        (
-            "src/multilang/services/generate_audio_items.py",
-            'if prepared_asset.provenance.locale == "ko-KR" or reusable.provenance.locale == "ko-KR":',
-        ),
         ("src/multilang/services/korean_audio.py", 'locale: Literal["ko-KR"]'),
         ("src/multilang/services/korean_audio.py", 'if not value.startswith("ko-KR-"):'),
         (

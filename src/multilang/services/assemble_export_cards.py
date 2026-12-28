@@ -24,6 +24,7 @@ from multilang.domain.exporting import (
     export_field_names_for_language_and_source,
 )
 from multilang.domain.jobs import SupportedLanguage
+from multilang.domain.korean import KOREAN_PROVIDER_LOCALE
 from multilang.domain.lexicon import LexicalCardCandidate, LexicalProvenance
 from multilang.domain.text_quality import ReviewStatus, TextQualityRecord, ValidationStatus
 from multilang.services.audio_integrity import (
@@ -471,7 +472,7 @@ class AssembleExportCardsService:
             provenance = asset.provenance
             measured = inspect_local_mp3(provenance.storage_path, expected_byte_size=provenance.byte_size,
                 artifact_hash_prefix=b"artifact:")
-            if (provenance.provider is not AudioProvider.AZURE or provenance.locale != "ko-KR"
+            if (provenance.provider is not AudioProvider.AZURE or provenance.locale != KOREAN_PROVIDER_LOCALE
                     or measured is None or measured.artifact_sha256 != provenance.artifact_sha256
                     or measured.duration_ms != provenance.duration_ms):
                 raise AssembleExportCardsError("Korean personal export audio integrity drift")

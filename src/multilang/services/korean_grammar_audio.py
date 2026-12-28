@@ -34,7 +34,7 @@ from multilang.domain.audio import (
     AudioSynthesisStatus,
     NormalizedTtsInput,
 )
-from multilang.domain.korean import canonical_json_sha256
+from multilang.domain.korean import KOREAN_PROVIDER_LOCALE, canonical_json_sha256
 from multilang.services.audio.media_validation import inspect_local_mp3
 from multilang.services.azure_speech_adapter import build_azure_ssml
 from multilang.services.korean_audio import KoreanVoiceProfile, build_korean_audio_asset
@@ -430,7 +430,7 @@ class AzureGrammarAudioAnalysis:
             raise ValueError("Unknown grammar audio analysis mode")
         request = Request(
             "https://eastus.stt.speech.microsoft.com/speech/recognition/conversation/"
-            "cognitiveservices/v1?language=ko-KR&format=detailed&profanity=raw",
+            f"cognitiveservices/v1?language={KOREAN_PROVIDER_LOCALE}&format=detailed&profanity=raw",
             data=wav_bytes,
             headers=headers,
             method="POST",
@@ -550,7 +550,7 @@ def analyze_grammar_audio(
                 "source_text": asset.normalized_input.tts_text,
                 "mode": mode,
                 "provider": "azure-speech",
-                "locale": "ko-KR",
+                "locale": KOREAN_PROVIDER_LOCALE,
                 "region": "eastus",
                 "model_version": "service-managed-not-disclosed",
                 "signal": signal,

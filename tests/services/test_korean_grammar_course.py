@@ -79,7 +79,7 @@ def test_content_change_invalidates_course_and_lesson_hashes():
     assert changed.cards[1].content_sha256 == course.cards[1].content_sha256
 
 
-def test_preparation_never_overwrites_existing_files_or_follows_file_symlink(tmp_path):
+def test_preparation_never_overwrites_existing_files(tmp_path):
     api = _course_api()
     course = api.load_grammar_course()
     output = tmp_path / "pack"
@@ -89,9 +89,20 @@ def test_preparation_never_overwrites_existing_files_or_follows_file_symlink(tmp
     with pytest.raises(ValueError, match="already_exists"):
         api.write_grammar_review_pack(course, output, analyze=False)
     assert sentinel.read_text() == "keep"
+
+
+def test_course_does_not_follow_file_symlink(tmp_path):
+    api = _course_api()
+    sentinel = tmp_path / "sentinel"
+    sentinel.write_text("keep")
     source = tmp_path / "source"
     source.mkdir()
-    (source / "cards-g0-g6.json").symlink_to(sentinel)
+    try:
+        (source / "cards-g0-g6.json").symlink_to(sentinel)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows requires symlink privilege")
+        raise
     with pytest.raises(OSError):
         api.load_grammar_course(source)
 

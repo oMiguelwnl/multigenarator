@@ -23,7 +23,11 @@ from multilang.domain.audio import (
     AudioSynthesisStatus,
 )
 from multilang.domain.jobs import JobStage, SupportedLanguage
-from multilang.domain.korean import KoreanFrequencyJobAuthority, canonical_json_sha256
+from multilang.domain.korean import (
+    KOREAN_PROVIDER_LOCALE,
+    KoreanFrequencyJobAuthority,
+    canonical_json_sha256,
+)
 from multilang.domain.korean_provider import KoreanProviderPolicy, KoreanProviderTask
 from multilang.domain.text_quality import ReviewStatus, ValidationStatus
 from multilang.repositories.audio_repository import AudioRepository
@@ -508,7 +512,7 @@ def synthesize_korean_frequency_audio(
     voices = _catalog_voice_mappings(catalog)
     _selected_catalog_voice(voices, selected_voice_id=profile.voice_id, region=profile.region)
     if (
-        canonical_json_sha256({"catalog_locale": "ko-KR", "voices": catalog["voices"]})
+        canonical_json_sha256({"catalog_locale": KOREAN_PROVIDER_LOCALE, "voices": catalog["voices"]})
         != authority.catalog_content_sha256
     ):
         raise ValueError("Korean audio catalog content drift")

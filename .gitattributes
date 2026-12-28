@@ -1,0 +1,3 @@
+# These assets are verified byte for byte against approved source digests.
+data/korean_grammar/v1/lexical-source-rows.tsv text eol=lf
+data/korean_grammar/v1/attribution.txt text eol=lf

@@ -23,7 +23,11 @@ from multilang.domain.exporting import (
     export_field_names_for_language_and_source,
 )
 from multilang.domain.jobs import JobStage, JobStatus, SupportedLanguage, SupportLanguage
-from multilang.domain.korean import KoreanFrequencyEntry, KoreanFrequencyJobAuthority
+from multilang.domain.korean import (
+    KOREAN_PROVIDER_LOCALE,
+    KoreanFrequencyEntry,
+    KoreanFrequencyJobAuthority,
+)
 from multilang.domain.korean_provider import KoreanProviderPolicy
 from multilang.domain.lexicon import GroundingStatus, LexicalCardCandidate
 from multilang.domain.source_profiles import get_source_profile
@@ -867,7 +871,7 @@ class RuntimeGenerateService(IngestLexicalItemsService):
 def _validate_audio_artifact(asset: object) -> None:
     provenance = asset.provenance
     hash_prefix = (
-        b"artifact:" if provenance.locale == "ko-KR" and provenance.audio_review_status is not None else b""
+        b"artifact:" if provenance.locale == KOREAN_PROVIDER_LOCALE and provenance.audio_review_status is not None else b""
     )
     media = inspect_local_mp3(
         provenance.storage_path, expected_byte_size=provenance.byte_size, artifact_hash_prefix=hash_prefix

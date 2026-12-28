@@ -14,6 +14,7 @@ from typing import Any
 from multilang.domain.audio import AudioAssetKind, AudioAssetRecord, AudioSynthesisStatus
 from multilang.domain.exporting import export_field_names_for_language_and_source
 from multilang.domain.jobs import JobStage, SupportedLanguage
+from multilang.domain.korean import KOREAN_PROVIDER_LOCALE
 from multilang.services.audio.integrity import (
     AudioIntegrityError,
     assert_same_voice,
@@ -357,7 +358,7 @@ def _can_reuse_asset(prepared_asset: AudioAssetRecord, reusable: AudioAssetRecor
         ):
             if input_hash != sha256(value.encode("utf-8")).hexdigest() or provenance_hash != input_hash:
                 return False
-    if requested.locale == "ko-KR" or stored.locale == "ko-KR":
+    if requested.locale == KOREAN_PROVIDER_LOCALE or stored.locale == KOREAN_PROVIDER_LOCALE:
         if not korean_audio_asset_reusable(prepared_asset, reusable):
             return False
     else:
@@ -371,7 +372,7 @@ def _can_reuse_asset(prepared_asset: AudioAssetRecord, reusable: AudioAssetRecor
     media = inspect_local_mp3(
         stored.storage_path, expected_byte_size=stored.byte_size,
         artifact_hash_prefix=b"artifact:"
-        if stored.locale == "ko-KR" and stored.audio_review_status is not None else b"",
+        if stored.locale == KOREAN_PROVIDER_LOCALE and stored.audio_review_status is not None else b"",
     )
     return media is not None and (
         stored.artifact_sha256 is None or media.artifact_sha256 == stored.artifact_sha256

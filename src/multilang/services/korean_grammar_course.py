@@ -21,7 +21,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from multilang.domain.korean import KoreanCurriculumEvidence
+from multilang.domain.korean import KOREAN_PROVIDER_LOCALE, KoreanCurriculumEvidence
 from multilang.domain.korean_grammar import (
     KoreanGrammarAIEvidenceBinding,
     KoreanGrammarBootstrapEntry,
@@ -140,8 +140,39 @@ def prepare_grammar_bootstrap_candidates(
     }
 
 
+def _open_course_file(path: Path) -> int:
+    if os.name != "nt":
+        return os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+
+    import _winapi
+    import msvcrt
+
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise OSError("invalid_grammar_course_file")
+    # Open the reparse point itself if a link replaces the file after lstat.
+    file_flag_open_reparse_point = 0x00200000
+    file_share_read = 1
+    handle = _winapi.CreateFile(
+        str(path), _winapi.GENERIC_READ, file_share_read, 0, _winapi.OPEN_EXISTING,
+        file_flag_open_reparse_point, 0,
+    )
+    try:
+        descriptor = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+    except BaseException:
+        _winapi.CloseHandle(handle)
+        raise
+    try:
+        if not os.path.samestat(info, os.fstat(descriptor)):
+            raise ValueError("changed_grammar_course_file")
+    except BaseException:
+        os.close(descriptor)
+        raise
+    return descriptor
+
+
 def _read_bounded(path: Path) -> bytes:
-    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    descriptor = _open_course_file(path)
     with os.fdopen(descriptor, "rb") as stream:
         metadata = os.fstat(stream.fileno())
         if not stat.S_ISREG(metadata.st_mode) or not 0 < metadata.st_size <= _MAX_BYTES:
@@ -539,7 +570,7 @@ def prepare_grammar_course(
             "requests": len(audio_requests),
             "characters": sum(row["characters"] for row in audio_requests),
             "unique_texts": len({row["text_sha256"] for row in audio_requests}),
-            "provider": "azure", "locale": "ko-KR", "authorized": False,
+            "provider": "azure", "locale": KOREAN_PROVIDER_LOCALE, "authorized": False,
             "bootstrap_audio_included": False,
             "items": audio_requests,
         },

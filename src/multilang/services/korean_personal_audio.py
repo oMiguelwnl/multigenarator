@@ -26,7 +26,7 @@ from multilang.db.models import (
     ReviewFieldRevisionModel,
 )
 from multilang.domain.audio import AudioAssetKind, AudioReviewStatus, AudioSynthesisStatus
-from multilang.domain.korean import canonical_json_sha256
+from multilang.domain.korean import KOREAN_PROVIDER_LOCALE, canonical_json_sha256
 from multilang.domain.korean_provider import KoreanProviderPolicy, KoreanProviderTask
 from multilang.domain.review import AudioReviewEvidence, ReviewField, derive_audio_final_path
 from multilang.domain.text_quality import ReviewStatus, ValidationStatus
@@ -148,16 +148,16 @@ def bind_personal_voice_profile(*, authority, catalog, catalog_file_sha256, prov
     policy = _validated(KoreanProviderPolicy, provider_policy)
     if (catalog_file_sha256 != authority.catalog_result_file_sha256
             or authority.provider_policy_sha256 != policy.policy_sha256
-            or catalog.get("catalog_locale") != "ko-KR"
+            or catalog.get("catalog_locale") != KOREAN_PROVIDER_LOCALE
             or catalog.get("catalog_query_count") != 1 or catalog.get("synthesis_attempt_count") != 0
             or len(set(authority.source_types)) != len(authority.source_types)):
         _fail("voice_authority_drift")
-    content_hash = canonical_json_sha256({"catalog_locale": "ko-KR", "voices": catalog.get("voices")})
+    content_hash = canonical_json_sha256({"catalog_locale": KOREAN_PROVIDER_LOCALE, "voices": catalog.get("voices")})
     if content_hash != authority.catalog_content_sha256:
         _fail("catalog_drift")
     _selected_catalog_voice(_catalog_voice_mappings(catalog), selected_voice_id=authority.voice_id, region=authority.region)
     payload = dict(schema_version="korean-voice-profile-v1", voice_id=authority.voice_id,
-        locale="ko-KR", region=authority.region, provider="azure-speech",
+        locale=KOREAN_PROVIDER_LOCALE, region=authority.region, provider="azure-speech",
         output_format="audio-24khz-48kbitrate-mono-mp3", profile_policy_version="korean-neutral-ssml-v1",
         ssml_policy="neutral", fallback_policy="none", provider_sdk_version="not-captured",
         usage_scope=tuple(f"ordinary-{source}-{role}-audio" for source in authority.source_types for role in ("word", "sentence")),
