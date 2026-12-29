@@ -271,7 +271,8 @@ class TextValidationService:
         flags: list[ValidationFlag] = []
 
         if (require_study_form and context.target_language == "de"
-                and len(highlight_target_pattern(display_form).findall(context.sentence_text)) != 1):
+                and (sentence.provenance.metadata.get("form_repair_failed")
+                     or len(highlight_target_pattern(display_form).findall(context.sentence_text)) != 1)):
             flags.append(ValidationFlag(
                 code=ValidationFlagCode.MISSING_TARGET_LEMMA,
                 detail="German vocabulary highlights require the exact study form once",

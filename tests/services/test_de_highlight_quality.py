@@ -16,7 +16,7 @@ from multilang.services.text_validation import TextValidationService
 PAIRS = json.loads(Path(__file__).with_name("de_highlight_pairs.json").read_text(encoding="utf8"))
 
 
-def validate(word, definition, text, study=True, lemma=None):
+def validate(word, definition, text, study=True, lemma=None, metadata=None):
     checks = []
     validator = TextValidationService(
         language_identifier=SimpleNamespace(
@@ -28,7 +28,7 @@ def validate(word, definition, text, study=True, lemma=None):
         require_definition_consistency=True,
         definition_consistency_checker=lambda req: checks.append(req) or {"decision": "consistent"},
     )
-    provenance = TextProvenance(source="fixture")
+    provenance = TextProvenance(source="fixture", metadata=metadata or {})
     result = validator.validate(
         sentence=GeneratedSentence(text=text, target_language="de", provenance=provenance),
         translation=GeneratedTranslation(text=text, target_language="de", provenance=provenance),
@@ -644,3 +644,140 @@ def test_exact_highlight_record_preferred_over_base_form():
                                   display_form="brät", lemma_key="braten"))
     assert result.display_form == "brät" and result.ipa == exact.ipa
     assert result.provenance.pronunciation.authoritative
+
+
+@pytest.mark.parametrize(("form", "gloss", "rejected", "prefix", "ending"), [
+    ("Besonderes", "noun: das Eigene", "Das Besondere an diesem Projekt ist die innovative Herangehensweise.",
+     "Zum Geburtstag bekommt sie", "etwas Besonderes."),
+    ("funktionieren", "verb: vorschriftsmäßig arbeiten", "Das alte Radio funktioniert noch immer einwandfrei.",
+     "Das Radio sollte wieder einwandfrei", "funktionieren."),
+    ("stattfinden", "verb: sich ereignen", "Das Treffen findet nächste Woche statt.",
+     "Das Treffen wird nächste Woche", "stattfinden."),
+    ("tropfen", "verb: Tropfen fallen lassen", "Der Wasserhahn tropft schon seit Stunden.",
+     "Der Wasserhahn könnte wieder", "tropfen."),
+    ("schwächen", "verb: schwach machen", "Die Krankheit schwächt seine Kräfte.",
+     "Schlafmangel kann die Abwehrkräfte", "schwächen."),
+    ("schämen", "verb: Scham empfinden", "Er schämt sich für seine schlechte Leistung.",
+     "Niemand sollte sich dafür", "schämen."),
+])
+def test_missing_form_repair_preserves_the_ending(form, gloss, rejected, prefix, ending):
+    from multilang.services.provider_text_adapters import LiteLLMSentenceAdapter
+    from multilang.services.text_generation import TextGenerationService
+    from multilang.settings import Settings
+
+    calls = []
+
+    def complete(**kwargs):
+        calls.append(kwargs)
+        payload = ({"sentence": rejected, "alternative": rejected} if len(calls) == 1 else
+                   {"prefix": rejected, "alternative_prefix": prefix})
+        return {"choices": [{"message": {"content": json.dumps(payload)}}]}
+
+    adapter = LiteLLMSentenceAdapter(Settings(
+        _env_file=None, text_generation_model="openrouter/google/gemini-2.5-flash-lite",
+        highlight_de_candidates="dual"), completion_func=complete)
+    service = TextGenerationService(sentence_adapter=adapter, translation_adapter=None)
+    record = LexicalRecord(term=form, display_form=form, lemma=form, part_of_speech=gloss.split(":")[0],
+                           definitions=[gloss.split(": ")[1]], definition_language="de", ipa="/a/")
+    candidate = LexicalGroundingService(SimpleNamespace(lookup=lambda **kw: record)).ground_highlight_candidate(
+        language=SupportedLanguage.DE, candidate=SimpleNamespace(
+            item_key="highlight-vocabulary-de-123", display_form=form, lemma_key=form.lower()))
+    candidate.provenance.notes.append("highlight_input=vocabulary")
+    candidate.definitions_html = gloss
+    args = dict(candidate=candidate, deck_language=SupportedLanguage.DE, source_type="kindle-highlights")
+    first = service.generate_bundle(**args)
+    flags, checks = validate(form, gloss, first.sentence.text)
+    assert flags == ["missing_target_lemma"] and not checks
+    fixed = service.repair_bundle(**args, rejected_bundle=first, rejection_codes=tuple(flags))
+    assert len(calls) == 2
+    assert calls[0]["response_format"]["json_schema"]["schema"]["required"] == ["sentence", "alternative"]
+    assert calls[1]["response_format"]["json_schema"]["schema"]["required"] == ["prefix", "alternative_prefix"]
+    assert ending in calls[1]["messages"][1]["content"]
+    assert fixed.sentence.text == f"{prefix} {ending}"
+    assert fixed.sentence.provenance.metadata["used_alternative"]
+    assert fixed.sentence.provenance.metadata["fixed_ending"]
+    assert validate(form, gloss, fixed.sentence.text)[1]
+
+
+@pytest.mark.parametrize(("form", "gloss", "text", "expected"), [
+    ("Zuhause", "noun: Wohnung", "Meine Katze schläft am liebsten Zuhause auf dem Sofa.", "part_of_speech_mismatch"),
+    ("Zuhause", "noun: Wohnung", "Die Familie sucht ein neues Zuhause auf dem Land.", None),
+    ("Zuhause", "noun: Wohnung", "Sie nennt diesen Ort ihr Zuhause.", None),
+    ("Zuhause", "noun: Wohnung", "Diesen Ort nenne ich am liebsten Zuhause.", None),
+    ("zuhause", "adverb: daheim", "Meine Katze schläft am liebsten zuhause auf dem Sofa.", None),
+    ("verbieten", "verb: untersagen", 'Das Verb "verbieten" fordert eine Unterlassung.', "banned_pattern"),
+    ("schreiben", "verb: notieren", "Das Wort „schreiben“ hat neun Buchstaben.", "banned_pattern"),
+    ("verbieten", "verb: untersagen", "Eltern dürfen das Schwimmen im See verbieten.", None),
+    ("Wort", "noun: sprachliche Einheit", "Dieses Wort gefällt mir besonders gut.", None),
+])
+def test_reject_mentions_and_adverbial_usage_before_review(form, gloss, text, expected):
+    flags, checks = validate(form, gloss, text)
+    assert flags == ([expected] if expected else [])
+    assert bool(checks) == (expected is None)
+
+
+@pytest.mark.parametrize(("form", "lemma", "gloss", "code", "strategy"), [
+    ("schreibt", "schreiben", "verb: verfassen", "missing_target_lemma", "dual"),
+    ("aufzuhören", "aufhören", "verb: beenden", "missing_target_lemma", "dual"),
+    ("gut gehen", "gut gehen", "verb: gelingen", "missing_target_lemma", "dual"),
+    ("Essen", "Essen", "noun: Mahlzeit", "missing_target_lemma", "dual"),
+    ("schreiben", "schreiben", "verb: verfassen", "grammar_mismatch", "dual"),
+    ("schreiben", "schreiben", "verb: verfassen", "manual_regeneration", "dual"),
+    ("schreiben", "schreiben", "verb: verfassen", "missing_target_lemma", "single"),
+])
+def test_unrelated_repairs_keep_full_sentence_contract(form, lemma, gloss, code, strategy):
+    from multilang.services.provider_text_adapters import LiteLLMSentenceAdapter
+    from multilang.services.text_generation import SentenceGenerationRequest, SentenceRepairContext
+    from multilang.settings import Settings
+
+    def complete(**kwargs):
+        assert "prefix" not in json.dumps(kwargs["response_format"])
+        return {"choices": [{"message": {"content": '{"sentence":"Original."}'}}]}
+
+    adapter = LiteLLMSentenceAdapter(Settings(
+        _env_file=None, text_generation_model="openrouter/google/gemini-2.5-flash-lite",
+        highlight_de_candidates=strategy), completion_func=complete)
+    request = SentenceGenerationRequest(
+        target_language="de", translation_target_language="de", source_type="kindle-highlights",
+        require_study_form=True, display_form=form, lemma=lemma, definitions_html=gloss,
+        repair_context=SentenceRepairContext(rejected_sentence="Alt.", rejection_codes=(code,)))
+    assert adapter.generate_sentence(request).sentence == "Original."
+
+
+@pytest.mark.parametrize("prefix", [
+    "Ich kann heute schon schwimmen", "Wir könnten im See.", "Ich will nur schnell,",
+    "Das Wasser bleibt meist kalt", "Wir könnten morgen. Wir können", "Kann ich heute?",
+    "Wir könnten morgen zu", "Der Lehrer könnte das Verb", "Wir wollen im See schwimmen.",
+])
+def test_repair_never_appends_to_a_completed_or_invalid_prefix(prefix):
+    from multilang.services.german_study import complete_prefix
+
+    assert not complete_prefix(prefix, "schwimmen.", "schwimmen")
+
+
+@pytest.mark.parametrize("valid_spare", [False, True])
+def test_failed_prefix_never_reintroduces_rejected_sentence_as_preferred_candidate(valid_spare):
+    from multilang.services.provider_text_adapters import LiteLLMSentenceAdapter
+    from multilang.services.text_generation import SentenceGenerationRequest, SentenceRepairContext
+    from multilang.settings import Settings
+
+    rejected = "Wir tauschen die Bücher heute ein."
+    def complete(**kwargs):
+        payload = {"prefix": rejected, "alternative_prefix": "Wir können unsere Bücher" if valid_spare else ""}
+        return {"choices": [{"message": {"content": json.dumps(payload)}}]}
+
+    adapter = LiteLLMSentenceAdapter(Settings(
+        _env_file=None, text_generation_model="openrouter/google/gemini-2.5-flash-lite",
+        highlight_de_candidates="on_repair"), completion_func=complete)
+    result = adapter.generate_sentence(SentenceGenerationRequest(
+        target_language="de", translation_target_language="de", source_type="kindle-highlights",
+        require_study_form=True, display_form="tauschen", lemma="tauschen", definitions_html="verb: wechseln",
+        repair_context=SentenceRepairContext(rejected_sentence=rejected,
+                                             rejection_codes=("missing_target_lemma",))))
+    assert result.sentence == ("Wir können unsere Bücher tauschen." if valid_spare else rejected)
+    assert bool(result.provenance.get("fixed_ending")) == valid_spare
+    assert result.alternative is None
+    if not valid_spare:
+        assert result.provenance["form_repair_failed"] is True
+        flags, checks = validate("tauschen", "verb: wechseln", result.sentence, metadata=result.provenance)
+        assert flags == ["missing_target_lemma"] and not checks

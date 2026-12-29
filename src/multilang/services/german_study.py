@@ -72,6 +72,46 @@ def _zu_infinitive(word: str, lemma: str) -> bool:
     )
 
 
+def repair_ending(form: str, lemma: str, definition: str) -> str | None:
+    """Only pin endings with a known grammatical construction for this exact form."""
+    gloss = definition.lower()
+    if form == "Besonderes" and gloss.startswith(("noun:", "subst.")):
+        return "etwas Besonderes."
+    if (gloss.startswith(("verb:", "v.")) and form == lemma and form.isalpha()
+            and form.islower() and form.endswith(("en", "eln", "ern"))):
+        return form + "."
+    return None
+
+
+# Finite verbs allowed to govern a bare infinitive in the narrow repair task.
+_INFINITIVE_GOVERNORS = frozenset((
+    "kann kannst können könnt konnte konntest konnten konntet könnte könntest könnten könntet "
+    "soll sollst sollen sollt sollte solltest sollten solltet "
+    "muss musst müssen müsst musste musstest mussten musstet "
+    "darf darfst dürfen dürft durfte durftest durften durftet dürfte dürftest dürften dürftet "
+    "will willst wollen wollt wollte wolltest wollten wolltet möchte möchtest möchten möchtet "
+    "werde wirst wird werden werdet würde würdest würden würdet"
+).split())
+
+
+def complete_prefix(prefix: object, ending: str, form: str) -> str:
+    """Reject completed sentences, duplicate targets and fragments without a governor."""
+    if not isinstance(prefix, str):
+        return ""
+    text = " ".join(prefix.split())
+    if (not text or not text[-1].isalnum() or re.search(r"[.!?…:;<>\[\]]", text)
+            or highlight_target_pattern(form).search(text)):
+        return ""
+    words = text.lower().split()
+    if ending == "etwas Besonderes.":
+        if words[-1] in {"etwas", "nichts"}:
+            return ""
+    else:
+        if words[-1] in {"zu", "verb", "infinitiv"} or _INFINITIVE_GOVERNORS.isdisjoint(words):
+            return ""
+    return f"{text} {ending}"
+
+
 def construction_hint(form: str, lemma: str, definition: str) -> str:
     word = form.lower()
     if definition.lower().startswith(("noun:", "subst.")):
@@ -155,8 +195,14 @@ def study_issue(form: str, sentence: str, definition: str, *, lemma: str = "") -
     left = sentence[: match.start()].lower().rstrip()
     right = sentence[match.end() :].lower()
     before = left.split()[-1] if left else ""
-    if (word == "zuhause" and gloss.startswith(("noun:", "subst."))
-            and not left and re.match(r" (ist|war) es\b", right)):
+    if (re.search(r"""\b(?:verb|substantiv|adjektiv|adverb|nomen|infinitiv)\s+["'„“»«]$""", left)
+            and right.startswith(('"', "'", "“", "”", "»", "«"))):
+        return Code.BANNED_PATTERN
+    if (word == "zuhause" and gloss.startswith(("noun:", "subst.")) and (
+        (not left and re.match(r" (ist|war) es\b", right))
+        or (re.search(r"\b(?:am liebsten|gern|gerne|lieber)\Z", left)
+            and re.match(r" (?:auf|in|im|bei|am|an|vor|hinter|unter|neben)\b", right))
+    )):
         return Code.PART_OF_SPEECH_MISMATCH
     # German common nouns retain uppercase inside a sentence. A capitalized
     # infinitive following an article is nominal, unlike a sentence-initial verb.
