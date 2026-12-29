@@ -48,6 +48,7 @@ from multilang.services.text_generation import (
     SentenceTranslationResult,
     TextGenerationService,
     requires_study_form,
+    vocabulary_highlight,
 )
 from multilang.services.text_validation import TextValidationResult, TextValidationService
 
@@ -808,6 +809,7 @@ class GenerateTextItemsService:
     ) -> TextValidationResult:
         source_profile = get_source_profile(self._resolve_source_type(source_type, candidate=candidate))
         is_same_language_translation = candidate.translation_target_language == deck_language.value
+        reading = candidate_japanese_reading(candidate) if deck_language is SupportedLanguage.JA else None
         require_translation = (
             source_profile.requires_translation_validation
             and not is_same_language_translation
@@ -833,8 +835,7 @@ class GenerateTextItemsService:
             rate_limiter=rate_limiter,
             **({"sentence_curriculum": candidate.provenance.sentence_curriculum}
                if candidate.provenance.sentence_curriculum is not None else {}),
-            **({"japanese_reading": candidate_japanese_reading(candidate)}
-               if deck_language is SupportedLanguage.JA and candidate_japanese_reading(candidate) else {}),
+            **({"japanese_reading": reading} if reading else {}),
         )
         return _gate_local_templates(
             validation=validation,
@@ -912,6 +913,7 @@ class GenerateTextItemsService:
         )
         retry_bundle, retry_validation = select_validated_example(
             self._validate_bundle, bundle=retry_bundle,
+            previous=(generated_bundle, validation),
             candidate=candidate,
             seen_sentences=seen_sentences,
             source_type=source_type,
@@ -1079,8 +1081,16 @@ def select_validated_example(
     bundle: GeneratedTextBundle, candidate: LexicalCardCandidate,
     deck_language: SupportedLanguage, source_type: str | None, seen_sentences: set[str] | None,
     job_id: str | None, item_key: str | None, rate_limiter: RateLimiter | None,
+    previous: tuple[GeneratedTextBundle, TextValidationResult] | None = None,
 ) -> tuple[GeneratedTextBundle, TextValidationResult]:
     def validate(option: GeneratedTextBundle) -> TextValidationResult:
+        # Never pay twice to judge the same rejected example in one repair.
+        # A changed translation or different casing can legitimately fix a rejection.
+        if previous is not None:
+            prior, failure = previous
+            if (failure.needs_text_repair and not option.translation.text and not prior.translation.text
+                    and option.sentence.text.split() == prior.sentence.text.split()):
+                return failure
         return validate_bundle(
             bundle=option, candidate=candidate, deck_language=deck_language, source_type=source_type,
             seen_sentences=seen_sentences, job_id=job_id, item_key=item_key, rate_limiter=rate_limiter,
@@ -1089,7 +1099,8 @@ def select_validated_example(
     initial = validate(bundle)
     # A spare Highlight sentence must never inherit another example's translation.
     if not (initial.needs_text_repair and bundle.alternative and not bundle.translation.text
-            and requires_study_form(candidate, deck_language, source_type)):
+            and vocabulary_highlight(candidate, source_type)
+            and deck_language not in {SupportedLanguage.KO, SupportedLanguage.LA}):
         return bundle, initial
     provenance = bundle.sentence.provenance
     alternative = GeneratedTextBundle(

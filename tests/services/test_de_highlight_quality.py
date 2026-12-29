@@ -458,6 +458,18 @@ def test_whitespace_normalized_without_changing_noun_case(first):
             None,
         ),
         (
+            "stattfinden", "stattfinden", "verb: sich ereignen",
+            "Wir werden die Besprechung morgen stattfinden.",
+            "Wir/PRON/nsubj/6 werden/AUX/aux/6 die/DET/det/4 Besprechung/NOUN/obj/6 morgen/ADV/advmod/6 stattfinden/VERB/root/0",
+            "grammar_mismatch",
+        ),
+        (
+            "stattfinden", "stattfinden", "verb: sich ereignen",
+            "Die Besprechung wird jeden Montag stattfinden.",
+            "Die/DET/det/2 Besprechung/NOUN/nsubj/6 wird/AUX/aux/6 jeden/DET/det/5 Montag/NOUN/obl/6 stattfinden/VERB/root/0",
+            None,
+        ),
+        (
             "tauschen", "tauschen", "verb: Etwas gegen etwas anderes geben",
             "Wir tauschen die Bücher heute ein.",
             "Wir/PRON/nsubj/2 tauschen/VERB/root/0 Bücher/NOUN/obj/2 ein/ADP/compound:prt/2",

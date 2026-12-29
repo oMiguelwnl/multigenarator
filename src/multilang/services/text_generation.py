@@ -141,14 +141,18 @@ class SentenceRepairContext(BaseModel):
         return values
 
 
+def vocabulary_highlight(candidate: LexicalCardCandidate, source_type: str | None) -> bool:
+    return source_type == "kindle-highlights" and "highlight_input=vocabulary" in candidate.provenance.notes
+
+
 def requires_study_form(
     candidate: LexicalCardCandidate, language: SupportedLanguage, source_type: str | None,
 ) -> bool:
-    return (language is SupportedLanguage.DE and source_type == "kindle-highlights"
-            and "highlight_input=vocabulary" in candidate.provenance.notes)
+    return language is SupportedLanguage.DE and vocabulary_highlight(candidate, source_type)
 
 
 class SentenceGenerationRequest(BaseModel):
+    allow_alternative: bool = Field(default=False, exclude_if=lambda value: not value)
     require_study_form: bool = Field(default=False, exclude_if=lambda value: not value)
     display_form: str = Field(min_length=1)
     lemma: str = Field(min_length=1)
@@ -240,6 +244,8 @@ class SentenceGenerationRequest(BaseModel):
         return cls(
             display_form=candidate.display_form,
             require_study_form=requires_study_form(candidate, deck_language, source_type),
+            allow_alternative=(vocabulary_highlight(candidate, source_type)
+                               and deck_language not in {SupportedLanguage.DE, SupportedLanguage.KO, SupportedLanguage.LA}),
             lemma=candidate.lemma,
             definitions_html=candidate.definitions_html,
             target_language=deck_language.value,
@@ -646,7 +652,8 @@ class TextGenerationService:
             )
 
         return GeneratedTextBundle(
-            alternative=sentence_result.alternative if requires_study_form(candidate, deck_language, source_type) else None,
+            alternative=(sentence_result.alternative if vocabulary_highlight(candidate, source_type)
+                         and deck_language not in {SupportedLanguage.KO, SupportedLanguage.LA} else None),
             sentence=GeneratedSentence(
                 text=sentence_result.sentence,
                 target_language=deck_language.value,

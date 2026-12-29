@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 _TOKEN_RE = re.compile(r"\b[\w'-]+\b", re.UNICODE)
@@ -16,6 +17,56 @@ class MorphologyValidationResult:
     reliable: bool
     provider: str
     detail: str
+    target_pos: str | None = None
+    grammar_conflict: str | None = None
+
+
+def _features(word: object) -> dict[str, str]:
+    return dict(part.split("=", 1) for part in (getattr(word, "feats", None) or "").split("|") if "=" in part)
+
+
+_NO_DIRECT_OBJECT = {"de": {"stattfinden"}, "en": {"happen"}, "es": {"carecer"}, "fr": {"obéir"}}
+
+
+def verb_conflict(words, verb, language: str) -> str | None:
+    if getattr(verb, "upos", None) != "VERB" or getattr(verb, "id", None) is None:
+        return None
+    lemma = (getattr(verb, "lemma", None) or "").lower()
+    if lemma in _NO_DIRECT_OBJECT.get(language, ()) and any(
+        getattr(w, "head", None) == verb.id and getattr(w, "deprel", None) == "obj" for w in words
+    ):
+        return "intransitive verb has a direct object"
+    if _subject_conflict(words, verb, language):
+        return "finite verb disagrees with its personal subject"
+    return None
+
+
+def _subject_conflict(words, verb, language: str) -> bool:
+    """Use only an explicit, uncoordinated personal subject of a finite verb."""
+    if language not in {"de", "en", "es", "fr", "it", "pt"}:
+        return False
+    features = _features(verb)
+    if features.get("VerbForm") != "Fin":
+        return False
+    children = [w for w in words if getattr(w, "head", None) == verb.id]
+    subjects = [w for w in children if getattr(w, "deprel", None) == "nsubj"]
+    # POS-only Stanza pipelines lack dependency arcs. Require a sentence-initial
+    # personal pronoun explicitly marked nominative directly before the predicate.
+    if (not getattr(verb, "deprel", None) and len(words) >= 2 and words[1] is verb
+            and _features(words[0]).get("Case") == "Nom"):
+        subjects = [words[0]]
+    if (len(subjects) != 1 or getattr(subjects[0], "upos", None) != "PRON"
+            or any((getattr(w, "deprel", None) or "").startswith("aux") for w in children)):
+        return False
+    subject = subjects[0]
+    if any(getattr(w, "head", None) == subject.id and getattr(w, "deprel", None) == "conj" for w in words):
+        return False
+    pronoun = _features(subject)
+    if pronoun.get("PronType") != "Prs" or pronoun.get("Polite") == "Form":
+        return False
+    return any(features.get(key) in values and pronoun.get(key) in values
+               and features[key] != pronoun[key]
+               for key, values in (("Number", {"Sing", "Plur"}), ("Person", {"1", "2", "3"})))
 
 
 class MorphologicalAnalyzer(Protocol):
@@ -63,20 +114,30 @@ class OptionalStanzaMorphologicalAnalyzer:
             )
 
         expressions = multiword_targets(display_form, lemma)
+        matches = []
         if expressions:
             matched = _document_contains_expression(document, expressions)
         else:
             target_keys = _target_keys(display_form, lemma)
-            observed: set[str] = set()
             for sentence in getattr(document, "sentences", []) or []:
                 for word in getattr(sentence, "words", []) or []:
-                    observed.update(_target_keys(str(getattr(word, "text", "") or ""), str(getattr(word, "lemma", "") or "")))
-            matched = not target_keys.isdisjoint(observed)
+                    keys = _target_keys(getattr(word, "text", "") or "", getattr(word, "lemma", "") or "")
+                    if not target_keys.isdisjoint(keys):
+                        matches.append((sentence.words, word))
+            matched = bool(matches)
+        pos = None
+        conflict = None
+        if len(matches) == 1:
+            words, word = matches[0]
+            pos = getattr(word, "upos", None)
+            conflict = verb_conflict(words, word, target_language)
         return MorphologyValidationResult(
             matched=matched,
             reliable=True,
             provider="stanza",
             detail="target lemma matched by Stanza" if matched else "target lemma absent from Stanza lemmas",
+            target_pos=pos,
+            grammar_conflict=conflict,
         )
 
     def _pipeline_for(self, language: str) -> object | None:
@@ -85,13 +146,19 @@ class OptionalStanzaMorphologicalAnalyzer:
             return self._pipelines[language]
         try:
             import stanza  # type: ignore[import-not-found]
+            from stanza.resources.common import DEFAULT_MODEL_DIR
 
-            pipeline = stanza.Pipeline(
-                lang=language,
-                processors="tokenize,pos,lemma",
-                download_method=None,
-                verbose=False,
-            )
+            processors = "tokenize,pos,lemma"
+            if language in _NO_DIRECT_OBJECT and any((Path(DEFAULT_MODEL_DIR) / language / "depparse").glob("*.pt")):
+                try:
+                    pipeline = stanza.Pipeline(lang=language, processors=processors + ",depparse",
+                                               download_method=None, verbose=False)
+                except Exception:
+                    pipeline = None
+                if pipeline is not None:
+                    self._pipelines[language] = pipeline
+                    return pipeline
+            pipeline = stanza.Pipeline(lang=language, processors=processors, download_method=None, verbose=False)
         except Exception:  # noqa: BLE001 - unavailable package or models means deterministic fallback.
             pipeline = None
         self._pipelines[language] = pipeline
@@ -132,14 +199,12 @@ def _target_keys(*values: str) -> set[str]:
         normalized = _normalize(value)
         if normalized:
             keys.add(normalized)
-            keys.update(_normalize(token) for token in _TOKEN_RE.findall(value))
+            keys.update(normalized.split())
     return {key for key in keys if key}
 
 
 def _normalize(value: str) -> str:
-    decomposed = unicodedata.normalize("NFD", value.casefold())
-    stripped = "".join(character for character in decomposed if unicodedata.category(character) != "Mn")
-    return " ".join(_TOKEN_RE.findall(stripped))
+    return " ".join(_TOKEN_RE.findall(_expression_form(value)))
 
 
 __all__ = ["MorphologicalAnalyzer", "MorphologyValidationResult", "OptionalStanzaMorphologicalAnalyzer"]

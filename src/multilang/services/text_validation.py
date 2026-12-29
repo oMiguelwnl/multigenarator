@@ -464,6 +464,19 @@ class TextValidationService:
         )
         if morphology_result.reliable:
             if morphology_result.matched:
+                pos = getattr(morphology_result, "target_pos", None)
+                label = context.definition_text.partition(" ")[0]
+                if ((label in {"noun", "subst"} and pos == "VERB")
+                        or (label in {"verb", "v"} and pos == "NOUN")):
+                    flags.append(ValidationFlag(
+                        code=ValidationFlagCode.PART_OF_SPEECH_MISMATCH,
+                        detail="unique target token conflicts with the defined part of speech",
+                    ))
+                if conflict := getattr(morphology_result, "grammar_conflict", None):
+                    flags.append(ValidationFlag(
+                        code=ValidationFlagCode.GRAMMAR_MISMATCH,
+                        detail=conflict,
+                    ))
                 return
             flags.append(
                 ValidationFlag(
@@ -472,6 +485,13 @@ class TextValidationService:
                 )
             )
             return
+        # Removing both vowel endings conflates unrelated nouns (casa/caso).
+        # Keep both supplied forms and allow a regular plural without a parser.
+        if (not expressions and context.target_language in {"es", "pt"}
+                and context.definition_text.startswith(("noun ", "subst ", "substantivo ", "sustantivo "))
+                and lemma.casefold().endswith(("a", "o"))):
+            forms = {_normalize_text(value) for value in (display_form, lemma)}
+            heuristic_match = not (forms | {form + "s" for form in forms}).isdisjoint(tokens)
         if heuristic_match:
             return
         flags.append(
@@ -649,6 +669,8 @@ class TextValidationService:
         lemma: str,
         definitions_html: str | None,
     ) -> None:
+        if any(flag.code == ValidationFlagCode.BANNED_PATTERN for flag in flags):
+            return
         lowered_sentence = context.sentence_text.casefold()
         if any(pattern in lowered_sentence for pattern in _BANNED_PATTERNS) or _has_repetitive_tokens(
             context.sentence_tokens
@@ -657,7 +679,7 @@ class TextValidationService:
             display_form=display_form,
             lemma=lemma,
             definitions_html=definitions_html,
-        ) or _looks_like_meta_sentence(context.sentence_text) or _looks_like_question_or_prompt(
+        ) or _looks_like_meta_sentence(context.sentence_text, display_form) or _looks_like_question_or_prompt(
             context.sentence_text
         ) or _looks_like_short_command(
             context.sentence_text,
@@ -1118,9 +1140,16 @@ def _looks_like_hollow_support_template(
     return False
 
 
-def _looks_like_meta_sentence(value: str) -> bool:
+def _looks_like_meta_sentence(value: str, target: str) -> bool:
     normalized = _normalize_text(value)
-    return normalized.startswith(_META_SENTENCE_PREFIXES)
+    if normalized.startswith(_META_SENTENCE_PREFIXES):
+        return True
+    # Only match a linguistic label directly introducing the quoted target.
+    return bool(re.search(
+        r"""\b(?:verb|verbo|verbe|noun|substantivo|sustantivo|nom|adjective|adjetivo|adjectif|"""
+        r"""adverb|advérbio|adverbio|adverbe|verbum|czasownik|глагол)\s+["'„“«»]\s*"""
+        + re.escape(target) + r"""\s*["'“”«»]""", value, re.IGNORECASE,
+    ))
 
 
 def _looks_like_question_or_prompt(value: str) -> bool:

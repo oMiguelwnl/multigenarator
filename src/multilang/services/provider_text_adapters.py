@@ -173,14 +173,20 @@ class LiteLLMSentenceAdapter:
                             (self.highlight_strategy == "on_repair" and request.repair_context is not None)))
         system = _SYSTEM_PROMPT
         response_format: dict[str, Any] = {"type": "json_object"}
-        if constrained:
+        paired = (request.allow_alternative and request.source_type == "kindle-highlights"
+                  and request.target_language not in {"ko", "la", "de"}
+                  and self._model in _STRUCTURED_OUTPUT_MODELS)
+        if constrained or paired:
             system = (
                 "Write two independent, complete, idiomatic German examples, each containing the exact Pflichtausdruck. "
                 "Determine the possible cases, number, verb forms and word order first. "
                 "Use different grammatical constructions. Return JSON with sentence and alternative only."
+            ) if constrained else (
+                "Write two complete learner examples in the requested language, using different situations "
+                "and the same lexical sense. Return JSON with sentence and alternative only."
             )
             response_format = {"type": "json_schema", "json_schema": {
-                "name": "german_example", "strict": True,
+                "name": "german_example" if constrained else "vocabulary_examples", "strict": True,
                 "schema": {
                     "type": "object", "additionalProperties": False,
                     "required": ["sentence", "alternative"],
@@ -216,6 +222,13 @@ class LiteLLMSentenceAdapter:
             sentence = " ".join(sentence.split())
         reserve = None
         used_alternative = False
+        if paired:
+            alternative = payload.get("alternative")
+            if isinstance(alternative, str) and alternative.strip() and alternative.strip() != sentence:
+                if sentence:
+                    reserve = alternative.strip()
+                else:
+                    sentence, used_alternative = alternative.strip(), True
         if constrained:
             # Never splice an inflection into a sentence written for a different case.
             target = highlight_target_pattern(request.display_form)
@@ -732,7 +745,9 @@ def _sentence_prompt(request: SentenceGenerationRequest, settings: Settings | No
         lines.extend(
             [
                 "Rules:",
-                "- Write exactly one natural learner sentence in the target language.",
+                ("- Write two different complete examples in the target language, one sentence per field."
+                 if request.allow_alternative and settings and _litellm_model(settings) in _STRUCTURED_OUTPUT_MODELS
+                 else "- Write exactly one natural learner sentence in the target language."),
                 "- Base the sentence on the card word/lemma; use the source study form only if it is the same normal word form.",
                 "- Include the card word exactly when natural; otherwise use a normal inflection of the lemma.",
                 "- Do not copy title-cased list input into the middle of the sentence; lowercase ordinary words unless the language normally capitalizes them.",

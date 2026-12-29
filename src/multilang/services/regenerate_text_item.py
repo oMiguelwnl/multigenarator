@@ -13,6 +13,7 @@ from multilang.services.generate_text_items import (
     GenerateTextItemsService,
     select_validated_example,
 )
+from multilang.services.japanese_analysis import candidate_japanese_reading
 from multilang.services.korean_frequency_ordering import require_candidate_frequency_ordering
 from multilang.services.korean_text_generation import (
     KoreanTextGenerationSelector,
@@ -109,6 +110,7 @@ class RegenerateTextItemService:
             repair_attempt_count = 0
 
             if validation.needs_text_repair:
+                previous = (generated_bundle, validation)
                 repair_attempt_count = 1
                 generation_status = TextGenerationStatus.REPAIRED
                 repair = getattr(self.text_generation_service, "repair_bundle", None)
@@ -122,6 +124,7 @@ class RegenerateTextItemService:
                 )
                 generated_bundle, validation = select_validated_example(
                     self._validate_bundle, bundle=generated_bundle,
+                    previous=previous,
                     candidate=candidate,
                     seen_sentences=seen_sentences,
                     source_type=source_type,
@@ -165,6 +168,7 @@ class RegenerateTextItemService:
     ) -> TextValidationResult:
         profile = get_source_profile(GenerateTextItemsService._resolve_source_type(source_type, candidate=candidate))
         curriculum = getattr(getattr(candidate, "provenance", None), "sentence_curriculum", None)
+        reading = candidate_japanese_reading(candidate) if deck_language is SupportedLanguage.JA else None
         return self.text_validation_service.validate(
             sentence=bundle.sentence,
             translation=bundle.translation,
@@ -179,6 +183,7 @@ class RegenerateTextItemService:
             min_sentence_tokens=profile.min_sentence_tokens,
             max_sentence_tokens=profile.max_sentence_tokens,
             korean_identity=getattr(candidate, "korean_identity"),
+            **({"japanese_reading": reading} if reading else {}),
             job_id=job_id,
             item_key=item_key,
             rate_limiter=rate_limiter,

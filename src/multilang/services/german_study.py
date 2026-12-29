@@ -7,6 +7,7 @@ from threading import RLock
 
 from multilang.domain.highlights import highlight_target_pattern
 from multilang.domain.text_quality import ValidationFlagCode as Code
+from multilang.services.morphology import verb_conflict
 
 MIN_WORDS = 5
 MAX_WORDS = 12
@@ -160,6 +161,8 @@ def study_issue(form: str, sentence: str, definition: str, *, lemma: str = "") -
         return Code.BANNED_PATTERN
     if (word == "zuhause" and gloss.startswith(("noun:", "subst.")) and (
         (not left and re.match(r" (ist|war) es\b", right))
+        or (re.search(r"\b(?:bin|bist|ist|sind|seid|war|waren) (?:am liebsten|gern|gerne|lieber)$", left)
+            and right in {"", ".", "!"})
         or (re.search(r"\b(?:am liebsten|gern|gerne|lieber)\Z", left)
             and re.match(r" (?:auf|in|im|bei|am|an|vor|hinter|unter|neben)\b", right))
     )):
@@ -278,6 +281,8 @@ def syntax_issue(pipeline, form: str, lemma: str, text: str, definition: str) ->
     if len(matches) != 1:
         return None
     token = matches[0]
+    if verb_conflict(words, token, "de"):
+        return Code.GRAMMAR_MISMATCH
     children = [w for w in words if w.head == token.id]
     head = next((w for w in words if w.id == token.head), None)
     gloss = definition.lower()
