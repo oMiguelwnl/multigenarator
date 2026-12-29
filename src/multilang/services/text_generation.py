@@ -709,10 +709,9 @@ class TextGenerationService:
         key = _cache_key_for_request(
             "definition_consistency", request, adapter=self._sentence_adapter,
             prompt_version=(
-                "definition-consistency-v1" if request.source_language in {"ko", "la"}
-                else "definition-consistency-v5/previous" if request.study_form and request.source_language == "de"
+                "definition-consistency-v6/previous" if request.study_form and request.source_language == "de"
                 and getattr(self._sentence_adapter, "previous_study_judge", False)
-                else "definition-consistency-v5"
+                else "definition-consistency-v6"
             ),
         )
         if self._provider_cache is not None:
@@ -1343,6 +1342,11 @@ def _sanitize_korean_highlight_context(
 
 
 def _cache_key_for_request(task_type: str, request: BaseModel, *, adapter: object, prompt_version: str) -> ProviderCacheKey:
+    if isinstance(request, SentenceGenerationRequest) and (
+        request.repair_context is not None
+        or (request.korean_selector_attempt is not None and request.korean_selector_attempt.stage == "repair")
+    ):
+        prompt_version += "/full-sentence-repair-v1"
     provider = str(getattr(adapter, "provider", adapter.__class__.__name__))
     model = str(getattr(adapter, "model", "default"))
     language = str(getattr(request, "target_language", None) or getattr(request, "translation_target_language", ""))

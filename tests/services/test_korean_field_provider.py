@@ -21,6 +21,34 @@ def route(provider="openai", model="gpt-4.1-mini"):
             max_batch_items=1, max_concurrency=1), cache_namespace="test", response_schema_sha256="a" * 64)
 
 
+def test_korean_sentence_regeneration_checks_grammar_without_prior_text():
+    from multilang.services.korean_field_provider import KoreanFieldProvider
+    from multilang.services.text_generation import SentenceGenerationRequest
+
+    calls = []
+
+    def complete(**kwargs):
+        calls.append(kwargs)
+        return {"choices": [{"message": {"content": json.dumps({"sentence": "집이 있어요."})}}],
+                "usage": {"prompt_tokens": 33, "completion_tokens": 8}}
+
+    provider = KoreanFieldProvider(
+        SimpleNamespace(openai_api_key="test-key"), "sentence",
+        route().model_copy(update={"task": KoreanProviderTask.SENTENCE_GENERATION}),
+        completion_func=complete, cost_estimator=lambda **kwargs: 0.001, token_counter=lambda **kwargs: 33,
+    )
+    request = SentenceGenerationRequest(
+        target_language="ko", translation_target_language="pt", source_type="kindle-highlights",
+        display_form="집", lemma="집", korean_identity=_definition_request().korean_identity,
+    )
+    assert provider.generate_sentence(request).sentence == "집이 있어요."
+    assert len(calls) == 1
+    system, data = calls[0]["messages"]
+    assert "complete sentence" in system["content"] and "particles" in system["content"]
+    assert "speech level" in system["content"] and "transitivity" in system["content"]
+    assert "highlight_context" not in data["content"] and "rejected_sentence" not in data["content"]
+
+
 def test_openai_field_transport_uses_exact_route_and_no_hidden_retries(monkeypatch):
     from multilang.services.korean_field_provider import KoreanFieldProvider
     calls = []

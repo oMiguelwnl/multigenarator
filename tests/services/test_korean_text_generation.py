@@ -339,6 +339,10 @@ def test_selector_attempt_context_is_visible_to_provider_prompt_as_hash_only_con
 
     prompt = calls[0]["messages"][1]["content"]
     assert "Korean generation attempt" in prompt
+    assert "complete sentence" in prompt
+    assert "particles" in prompt and "speech level" in prompt
+    assert "subject" in prompt and "transitivity" in prompt
+    assert "rejected_sentence" not in prompt
     assert "trusted orchestration metadata" in prompt
     assert cache_identity in prompt
     assert rejected[0] in prompt

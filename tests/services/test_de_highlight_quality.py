@@ -646,21 +646,21 @@ def test_exact_highlight_record_preferred_over_base_form():
     assert result.provenance.pronunciation.authoritative
 
 
-@pytest.mark.parametrize(("form", "gloss", "rejected", "prefix", "ending"), [
+@pytest.mark.parametrize(("form", "gloss", "rejected", "expected"), [
     ("Besonderes", "noun: das Eigene", "Das Besondere an diesem Projekt ist die innovative Herangehensweise.",
-     "Zum Geburtstag bekommt sie", "etwas Besonderes."),
+     "Zum Geburtstag bekommt sie etwas Besonderes."),
     ("funktionieren", "verb: vorschriftsmäßig arbeiten", "Das alte Radio funktioniert noch immer einwandfrei.",
-     "Das Radio sollte wieder einwandfrei", "funktionieren."),
+     "Das Radio sollte wieder einwandfrei funktionieren."),
     ("stattfinden", "verb: sich ereignen", "Das Treffen findet nächste Woche statt.",
-     "Das Treffen wird nächste Woche", "stattfinden."),
+     "Das Treffen wird nächste Woche stattfinden."),
     ("tropfen", "verb: Tropfen fallen lassen", "Der Wasserhahn tropft schon seit Stunden.",
-     "Der Wasserhahn könnte wieder", "tropfen."),
+     "Der Wasserhahn könnte wieder tropfen."),
     ("schwächen", "verb: schwach machen", "Die Krankheit schwächt seine Kräfte.",
-     "Schlafmangel kann die Abwehrkräfte", "schwächen."),
+     "Schlafmangel kann die Abwehrkräfte schwächen."),
     ("schämen", "verb: Scham empfinden", "Er schämt sich für seine schlechte Leistung.",
-     "Niemand sollte sich dafür", "schämen."),
+     "Niemand sollte sich dafür schämen."),
 ])
-def test_missing_form_repair_preserves_the_ending(form, gloss, rejected, prefix, ending):
+def test_missing_form_repair_uses_whole_examples(form, gloss, rejected, expected):
     from multilang.services.provider_text_adapters import LiteLLMSentenceAdapter
     from multilang.services.text_generation import TextGenerationService
     from multilang.settings import Settings
@@ -670,7 +670,7 @@ def test_missing_form_repair_preserves_the_ending(form, gloss, rejected, prefix,
     def complete(**kwargs):
         calls.append(kwargs)
         payload = ({"sentence": rejected, "alternative": rejected} if len(calls) == 1 else
-                   {"prefix": rejected, "alternative_prefix": prefix})
+                   {"sentence": rejected, "alternative": expected})
         return {"choices": [{"message": {"content": json.dumps(payload)}}]}
 
     adapter = LiteLLMSentenceAdapter(Settings(
@@ -691,11 +691,13 @@ def test_missing_form_repair_preserves_the_ending(form, gloss, rejected, prefix,
     fixed = service.repair_bundle(**args, rejected_bundle=first, rejection_codes=tuple(flags))
     assert len(calls) == 2
     assert calls[0]["response_format"]["json_schema"]["schema"]["required"] == ["sentence", "alternative"]
-    assert calls[1]["response_format"]["json_schema"]["schema"]["required"] == ["prefix", "alternative_prefix"]
-    assert ending in calls[1]["messages"][1]["content"]
-    assert fixed.sentence.text == f"{prefix} {ending}"
+    assert calls[1]["response_format"] == calls[0]["response_format"]
+    prompt = calls[1]["messages"][1]["content"]
+    assert rejected in prompt and "missing_target_lemma" in prompt
+    assert "Subjekt" in prompt and "Rektion" in prompt
+    assert fixed.sentence.text == expected
     assert fixed.sentence.provenance.metadata["used_alternative"]
-    assert fixed.sentence.provenance.metadata["fixed_ending"]
+    assert "fixed_ending" not in fixed.sentence.provenance.metadata
     assert validate(form, gloss, fixed.sentence.text)[1]
 
 
@@ -744,40 +746,7 @@ def test_unrelated_repairs_keep_full_sentence_contract(form, lemma, gloss, code,
     assert adapter.generate_sentence(request).sentence == "Original."
 
 
-@pytest.mark.parametrize("prefix", [
-    "Ich kann heute schon schwimmen", "Wir könnten im See.", "Ich will nur schnell,",
-    "Das Wasser bleibt meist kalt", "Wir könnten morgen. Wir können", "Kann ich heute?",
-    "Wir könnten morgen zu", "Der Lehrer könnte das Verb", "Wir wollen im See schwimmen.",
-])
-def test_repair_never_appends_to_a_completed_or_invalid_prefix(prefix):
-    from multilang.services.german_study import complete_prefix
-
-    assert not complete_prefix(prefix, "schwimmen.", "schwimmen")
-
-
-@pytest.mark.parametrize("valid_spare", [False, True])
-def test_failed_prefix_never_reintroduces_rejected_sentence_as_preferred_candidate(valid_spare):
-    from multilang.services.provider_text_adapters import LiteLLMSentenceAdapter
-    from multilang.services.text_generation import SentenceGenerationRequest, SentenceRepairContext
-    from multilang.settings import Settings
-
-    rejected = "Wir tauschen die Bücher heute ein."
-    def complete(**kwargs):
-        payload = {"prefix": rejected, "alternative_prefix": "Wir können unsere Bücher" if valid_spare else ""}
-        return {"choices": [{"message": {"content": json.dumps(payload)}}]}
-
-    adapter = LiteLLMSentenceAdapter(Settings(
-        _env_file=None, text_generation_model="openrouter/google/gemini-2.5-flash-lite",
-        highlight_de_candidates="on_repair"), completion_func=complete)
-    result = adapter.generate_sentence(SentenceGenerationRequest(
-        target_language="de", translation_target_language="de", source_type="kindle-highlights",
-        require_study_form=True, display_form="tauschen", lemma="tauschen", definitions_html="verb: wechseln",
-        repair_context=SentenceRepairContext(rejected_sentence=rejected,
-                                             rejection_codes=("missing_target_lemma",))))
-    assert result.sentence == ("Wir können unsere Bücher tauschen." if valid_spare else rejected)
-    assert bool(result.provenance.get("fixed_ending")) == valid_spare
-    assert result.alternative is None
-    if not valid_spare:
-        assert result.provenance["form_repair_failed"] is True
-        flags, checks = validate("tauschen", "verb: wechseln", result.sentence, metadata=result.provenance)
-        assert flags == ["missing_target_lemma"] and not checks
+def test_legacy_failed_composition_remains_blocked():
+    flags, checks = validate("tauschen", "verb: wechseln", "Wir tauschen die Bücher heute ein.",
+                             metadata={"form_repair_failed": True})
+    assert flags == ["missing_target_lemma"] and not checks

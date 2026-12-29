@@ -14,6 +14,7 @@ from time import perf_counter
 import httpx
 
 from multilang.domain.korean_provider import KoreanProviderRoute, KoreanProviderTask
+from multilang.services.sentence_grammar import sentence_repair_guidance
 from multilang.services.text_generation import (
     DefinitionGenerationResult,
     SentenceGenerationResult,
@@ -27,7 +28,8 @@ _FIELDS = {
                    "consistent with korean_identity.part_of_speech, not the raw analyzer tag; "
                    "for example, NNG may use 'substantivo: casa'. Define only the supplied lexical sense."),
     "sentence": (KoreanProviderTask.SENTENCE_GENERATION, "sentence", SentenceGenerationResult,
-                 "Write one short, natural modern standard Korean learner sentence for the exact lexical identity."),
+                 "Write one short, natural modern standard Korean learner sentence for the exact lexical identity. "
+                 + sentence_repair_guidance("ko")),
     "translation": (KoreanProviderTask.TRANSLATION, "translation", SentenceTranslationResult,
                     "Translate the Korean sentence faithfully into natural Brazilian Portuguese."),
 }
