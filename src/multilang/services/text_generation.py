@@ -465,9 +465,10 @@ class TextGenerationService:
                 korean_selector_attempt=korean_selector_attempt,
                 repair_context=repair_context,
             )
-            if rate_limiter is not None:
-                rate_limiter.wait()
-            sentence_result = self._generate_sentence(sentence_request, job_id=job_id, item_key=item_key or candidate.lemma_key)
+            sentence_result = self._generate_sentence(
+                sentence_request, job_id=job_id, item_key=item_key or candidate.lemma_key,
+                rate_limiter=rate_limiter,
+            )
 
         translation_request = SentenceTranslationRequest.from_sentence(
             sentence_result=sentence_result,
@@ -580,10 +581,9 @@ class TextGenerationService:
             translation_target_language=translation_target_language,
             intended_sense=intended_sense,
         )
-        if rate_limiter is not None:
-            rate_limiter.wait()
         translation_result = self._translate_sentence(
             request,
+            rate_limiter=rate_limiter,
             job_id=job_id,
             item_key=item_key,
             korean_policy_task=(KoreanProviderTask.TRANSLATION if deck_language is SupportedLanguage.KO else None),
@@ -632,10 +632,9 @@ class TextGenerationService:
                 provenance=_normalize_provenance(translation_result.provenance),
             )
         else:
-            if rate_limiter is not None:
-                rate_limiter.wait()
             translation_result = self._translate_sentence(
                 translation_request,
+                rate_limiter=rate_limiter,
                 job_id=job_id,
                 item_key=candidate.lemma_key,
                 korean_policy_task=(KoreanProviderTask.TRANSLATION if deck_language is SupportedLanguage.KO else None),
@@ -746,14 +745,17 @@ class TextGenerationService:
             self._provider_cache.put(key, payload.model_dump(mode="json"), metadata={"advisory": True})
         return verdict
 
-    def _generate_sentence(self, request: SentenceGenerationRequest, *, job_id: str | None = None, item_key: str | None = None) -> SentenceGenerationResult:
+    def _generate_sentence(
+        self, request: SentenceGenerationRequest, *, job_id: str | None = None,
+        item_key: str | None = None, rate_limiter: RateLimiter | None = None,
+    ) -> SentenceGenerationResult:
         prompt_version = self._prompt_version
         if request.source_type in {"word-list", "kindle-highlights"} and request.target_language not in {"ko", "la"}:
             prompt_version += "/vocabulary-entry-v1"
         if request.source_type == "kindle-highlights":
             prompt_version += "/highlight-short-sentence-v1"
             if request.require_study_form:
-                prompt_version += "/de-surface-v10/" + getattr(self._sentence_adapter, "highlight_strategy", "single")
+                prompt_version += "/de-surface-v11/" + getattr(self._sentence_adapter, "highlight_strategy", "single")
                 prompt_version += getattr(self._sentence_adapter, "study_cache_suffix", "")
         elif request.source_type == "word-list":
             prompt_version += "/word-list-short-sentence-v1"
@@ -771,6 +773,8 @@ class TextGenerationService:
                     else cached_result
                 )
 
+        if rate_limiter is not None:
+            rate_limiter.wait()
         result = self._call_with_telemetry(
             lambda: self._sentence_adapter.generate_sentence(request),
             operation="sentence",
@@ -958,6 +962,7 @@ class TextGenerationService:
         self,
         request: SentenceTranslationRequest,
         *,
+        rate_limiter: RateLimiter | None = None,
         job_id: str | None = None,
         item_key: str | None = None,
         korean_policy_task: KoreanProviderTask | None = None,
@@ -967,6 +972,8 @@ class TextGenerationService:
             cached = self._provider_cache.get(key)
             if cached is not None:
                 return SentenceTranslationResult.model_validate(cached.response)
+        if rate_limiter is not None:
+            rate_limiter.wait()
         result = self._call_with_telemetry(
             lambda: self._translation_adapter.translate_sentence(request),
             operation="translation",

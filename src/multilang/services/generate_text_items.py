@@ -1096,7 +1096,8 @@ def select_validated_example(
         sentence=GeneratedSentence(
             text=bundle.alternative, target_language=deck_language.value,
             provenance=provenance.model_copy(update={
-                "metadata": {**provenance.metadata, "used_alternative": True},
+                "metadata": {**provenance.metadata,
+                             "used_alternative": not provenance.metadata.get("used_alternative")},
             }),
         ),
         translation=bundle.translation,

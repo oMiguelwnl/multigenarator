@@ -1022,6 +1022,20 @@ def test_text_generation_service_uses_candidate_translation_policy() -> None:
     assert translation_adapter.requests[0].sentence == result.sentence.text
 
 
+def test_cached_sentence_and_translation_do_not_consume_provider_slots():
+    limiter = RecordingRateLimiter()
+    writer, translator = FakeSentenceAdapter(), FakeTranslationAdapter()
+    service = TextGenerationService(
+        sentence_adapter=writer, translation_adapter=translator,
+        provider_cache=InMemoryProviderCache(),
+    )
+    for _ in range(2):
+        service.generate_bundle(candidate=build_candidate(), deck_language=SupportedLanguage.ES,
+                                rate_limiter=limiter)
+    assert len(writer.requests) == len(translator.requests) == 1
+    assert limiter.wait_count == 2
+
+
 def test_text_generation_service_rate_limits_sentence_and_translation_calls() -> None:
     limiter = RecordingRateLimiter()
     service = TextGenerationService(

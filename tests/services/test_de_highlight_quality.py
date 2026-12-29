@@ -395,16 +395,16 @@ def test_whitespace_normalized_without_changing_noun_case(first):
             "ward",
             "werden",
             "verb: eine Entwicklung durchmachen",
-            "Das Feld ward bestellt.",
-            "Das/DET/det/2 Feld/NOUN/nsubj:pass/4 ward/AUX/aux:pass/4 bestellt/VERB/root/0",
+            "Das Feld ward gestern bestellt.",
+            "Das/DET/det/2 Feld/NOUN/nsubj:pass/5 ward/AUX/aux:pass/5 gestern/ADV/advmod/5 bestellt/VERB/root/0",
             "definition_mismatch",
         ),
         (
             "abzuholen",
             "abholen",
             "verb: holen",
-            "Er muss mich abzuholen.",
-            "Er/PRON/nsubj/4 muss/AUX/aux/4 mich/PRON/obj/4 abzuholen/VERB/root/0",
+            "Er muss mich später abzuholen.",
+            "Er/PRON/nsubj/5 muss/AUX/aux/5 mich/PRON/obj/5 später/ADV/advmod/5 abzuholen/VERB/root/0",
             "grammar_mismatch",
         ),
         (
@@ -419,8 +419,8 @@ def test_whitespace_normalized_without_changing_noun_case(first):
             "lauschte",
             "lauschen",
             "verb: heimlich einem Gespräch folgen",
-            "Sie lauschte dem Rauschen.",
-            "Sie/PRON/nsubj/2 lauschte/VERB/root/0 dem/DET/det/4 Rauschen/NOUN/obl:arg/2",
+            "Sie lauschte dem Rauschen aufmerksam.",
+            "Sie/PRON/nsubj/2 lauschte/VERB/root/0 dem/DET/det/4 Rauschen/NOUN/obl:arg/2 aufmerksam/ADV/advmod/2",
             "definition_mismatch",
         ),
         (
@@ -435,16 +435,26 @@ def test_whitespace_normalized_without_changing_noun_case(first):
             "untereinander",
             "untereinander",
             "adverb: in einer Gruppe aufeinander bezogen",
-            "Die Kinder saßen untereinander.",
-            "Die/DET/det/2 Kinder/NOUN/nsubj/3 saßen/VERB/root/0 untereinander/ADV/advmod/3",
+            "Die Kinder saßen direkt untereinander.",
+            "Die/DET/det/2 Kinder/NOUN/nsubj/3 saßen/VERB/root/0 direkt/ADV/advmod/3 untereinander/ADV/advmod/3",
             "definition_uncertain",
         ),
         (
             "untereinander",
             "untereinander",
             "adverb: in einer Gruppe aufeinander bezogen",
-            "Die Kinder halfen untereinander.",
-            "Die/DET/det/2 Kinder/NOUN/nsubj/3 halfen/VERB/root/0 untereinander/ADV/advmod/3",
+            "Die Kinder halfen untereinander gern.",
+            "Die/DET/det/2 Kinder/NOUN/nsubj/3 halfen/VERB/root/0 untereinander/ADV/advmod/3 gern/ADV/advmod/3",
+            None,
+        ),
+        (
+            "Zuhause", "Zuhause", "noun: Wohnung", "Zuhause spiele ich gerne Klavier.",
+            "Zuhause/ADV/advmod/2 spiele/VERB/root/0 ich/PRON/nsubj/2 gerne/ADV/advmod/2 Klavier/NOUN/obj/2",
+            "part_of_speech_mismatch",
+        ),
+        (
+            "Zuhause", "Zuhause", "noun: Wohnung", "Das Zuhause meiner Eltern ist schön.",
+            "Das/DET/det/2 Zuhause/NOUN/nsubj/6 meiner/DET/det/4 Eltern/NOUN/nmod/2 ist/AUX/cop/6 schön/ADJ/root/0",
             None,
         ),
         (
@@ -586,6 +596,39 @@ def test_german_form_prompt(form, lemma, definition, expected):
     assert expected in prompt
     if form == "günstiger":
         assert "männlichen Nomen" not in prompt
+
+
+@pytest.mark.parametrize(("word", "definition", "text", "code"), [
+    ("tropfen", "verb: Tropfen fallen lassen", "Der Wasserhahn muss tropfen.", "sentence_too_short"),
+    ("Zuhause", "noun: Wohnung", "Zuhause ist es am schönsten.", "part_of_speech_mismatch"),
+    ("Zuhause", "noun: Wohnung", "Mein Zuhause liegt direkt am Fluss.", None),
+    ("Zuhause", "noun: Wohnung", "Zuhause ist für mich ein sicherer Ort.", None),
+    ("reden", "verb: sprechen", "Wir reden heute nach der Arbeit mit unseren Freunden über die lange Reise.", "sentence_too_long"),
+])
+def test_study_checks_precede_paid_review(word, definition, text, code):
+    flags, calls = validate(word, definition, text)
+    assert flags == ([code] if code else [])
+    assert len(calls) == int(code is None)
+
+
+def test_study_prefers_natural_alternative_and_keeps_the_other_for_validation():
+    from multilang.services.provider_text_adapters import LiteLLMSentenceAdapter
+    from multilang.services.text_generation import SentenceGenerationRequest
+    from multilang.settings import Settings
+
+    first = "Wir müssen über das Problem reden."
+    second = "Wir reden heute über unsere Reise."
+    def complete(**kwargs):
+        return {"choices": [{"message": {"content": json.dumps(
+            {"sentence": first, "alternative": second})}}]}
+    adapter = LiteLLMSentenceAdapter(Settings(
+        _env_file=None, text_generation_model="openrouter/google/gemini-2.5-flash-lite",
+        highlight_de_candidates="dual"), completion_func=complete)
+    request = SentenceGenerationRequest(
+        target_language="de", translation_target_language="de", source_type="kindle-highlights",
+        require_study_form=True, display_form="reden", lemma="reden", definitions_html="verb: sprechen")
+    result = adapter.generate_sentence(request)
+    assert (result.sentence, result.alternative) == (second, first)
 
 
 def test_exact_highlight_record_preferred_over_base_form():

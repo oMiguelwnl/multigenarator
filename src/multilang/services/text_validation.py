@@ -27,6 +27,9 @@ from multilang.domain.korean import (
 )
 from multilang.domain.sentence_curriculum import SentenceCurriculum
 from multilang.domain.text_quality import (
+    SENTENCE_TOKEN_RE as _TOKEN_RE,
+)
+from multilang.domain.text_quality import (
     ConfidenceLabel,
     ValidationFlag,
     ValidationFlagCode,
@@ -54,7 +57,6 @@ from multilang.services.morphology import (
 from multilang.services.rate_limit import RateLimiter
 from multilang.services.text_generation import GeneratedSentence, GeneratedTranslation
 
-_TOKEN_RE = re.compile(r"\b[\w'-]+\b", re.UNICODE)
 _BANNED_PATTERNS = (
     "todo",
     "fixme",
@@ -290,6 +292,11 @@ class TextValidationService:
             if issue is not None:
                 flags.append(ValidationFlag(code=issue, detail="German study form conflicts with its context"))
         if sentence_curriculum is None:
+            if require_study_form and context.target_language == "de":
+                from multilang.services.german_study import MAX_WORDS, MIN_WORDS
+
+                min_sentence_tokens = max(MIN_WORDS, min_sentence_tokens or MIN_WORDS)
+                max_sentence_tokens = min(MAX_WORDS, max_sentence_tokens or MAX_WORDS)
             self._check_sentence_length(
                 flags,
                 context=context,

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import math
+import re
 from enum import Enum
 from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 DEFAULT_MAX_REPAIR_ATTEMPTS = 2
+SENTENCE_TOKEN_RE = re.compile(r"\b[\w'-]+\b", re.UNICODE)
 KOREAN_ADAPTIVE_EVIDENCE_POLICY_VERSION = "korean-adaptive-text-quality-v1"
 _MAX_KOREAN_CONCEPT_IDS = 4096
 _SAFE_IDENTIFIER_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._:-")

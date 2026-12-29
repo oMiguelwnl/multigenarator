@@ -53,6 +53,17 @@ def test_targeted_repair_keeps_correct_form_and_rejected_sentence_separate():
     assert generate(highlight_de_targeted_repair=True)[0] == generate()[0]
 
 
+def test_length_repair_without_a_lexical_hint_is_actionable():
+    from multilang.services.provider_text_adapters import _sentence_prompt
+
+    request = SentenceGenerationRequest(
+        target_language="de", translation_target_language="de", source_type="kindle-highlights",
+        require_study_form=True, display_form="Freude", lemma="Freude", definitions_html="noun: positives Gefühl",
+        repair_context=SentenceRepairContext(rejected_sentence="Die Freude war groß.",
+                                             rejection_codes=("sentence_too_short",)))
+    assert "Ort, Zeit oder Anlass" in _sentence_prompt(request, Settings(_env_file=None))
+
+
 @pytest.mark.parametrize("language", ["de", "fr"])
 def test_previous_judge_applies_only_to_german_study_forms(language):
     calls = []

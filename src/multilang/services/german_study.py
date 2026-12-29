@@ -8,6 +8,9 @@ from threading import RLock
 from multilang.domain.highlights import highlight_target_pattern
 from multilang.domain.text_quality import ValidationFlagCode as Code
 
+MIN_WORDS = 5
+MAX_WORDS = 12
+
 # Restrict corrections to audited source glosses, never rewrite example text.
 GLOSS_FIXES = {
     (
@@ -71,6 +74,11 @@ def _zu_infinitive(word: str, lemma: str) -> bool:
 
 def construction_hint(form: str, lemma: str, definition: str) -> str:
     word = form.lower()
+    if definition.lower().startswith(("noun:", "subst.")):
+        if word == "besonderes":
+            return "Nutze etwas oder nichts vor der unveränderten substantivierten Form."
+        if word == "zuhause":
+            return "Nutze das Substantiv mit einem Possessivartikel, keine Ortsangabe."
     if word in _DATIVES:
         return "Nutze den Dativ Singular nach dem oder einer passenden Präposition mit Dativ."
     if word in _HINTS:
@@ -147,6 +155,9 @@ def study_issue(form: str, sentence: str, definition: str, *, lemma: str = "") -
     left = sentence[: match.start()].lower().rstrip()
     right = sentence[match.end() :].lower()
     before = left.split()[-1] if left else ""
+    if (word == "zuhause" and gloss.startswith(("noun:", "subst."))
+            and not left and re.match(r" (ist|war) es\b", right)):
+        return Code.PART_OF_SPEECH_MISMATCH
     # German common nouns retain uppercase inside a sentence. A capitalized
     # infinitive following an article is nominal, unlike a sentence-initial verb.
     if gloss.startswith(("noun:", "subst.")) and form[0].isupper() and match[0][0].islower():
@@ -280,6 +291,9 @@ def syntax_issue(pipeline, form: str, lemma: str, text: str, definition: str) ->
             return Code.PART_OF_SPEECH_MISMATCH
         if token.deprel == "aux:pass" and lemma.lower() == "werden" and "entwicklung" in gloss:
             return Code.DEFINITION_MISMATCH
+    if (gloss.startswith(("noun:", "subst.")) and token.upos == "ADV"
+            and token.deprel == "advmod"):
+        return Code.PART_OF_SPEECH_MISMATCH
     if lemma.lower() == "lauschen" and "gespräch" in gloss:
         if any(
             w.deprel in {"obl:arg", "iobj", "obj"}
